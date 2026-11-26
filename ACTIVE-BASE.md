@@ -131,3 +131,7 @@ Read CLAUDE-BUILD-HANDOFF-0.54.0-preview2-test2.md. ZIP built from 4c16019; 2,31
 ## Note 25 compiled theme correction — November 26, 2026
 
 Test2 runtime loaded stale App.baml (7 resources, no merged dictionary), despite current App.xaml referencing ClaudeTheme. Clean rebuild restores 4 local resources and one 29-entry theme dictionary. build.ps1 now cleans before publishing; self-tests verify compiled theme/styles. Version/header 0.54.0-preview2-test3. Read UPDATE-0.54.0-preview2-test3.md. Corrected portable validation/packaging follows; no public release.
+
+## Test3 theme correction verified — November 26, 2026
+
+Read CLAUDE-BUILD-HANDOFF-0.54.0-preview2-test3.md. Clean-build theme restored and inspected in extracted ZIP; 2,324 self-checks and full/radio UI smokes passed. Corrected private portable built from 622026a; no public upload/push. Test2 remains unchanged for provenance.

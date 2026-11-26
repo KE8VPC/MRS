@@ -1,5 +1,7 @@
 # Current evaluation roadmap — November 26, 2026
 
+> Note 25 correction: test3 restores missing dark controls caused by stale compiled App resources in test2. build.ps1 cleans before publishing; seven compiled-theme checks added. 2,324 self-checks, full UI/radio smokes and extracted-package checks passed; restored theme visually verified. Read CLAUDE-BUILD-HANDOFF-0.54.0-preview2-test3.md. No RF feature changes or public upload.
+
 > Portable test2 is built and verified: 0.54.0-preview2-test2 adds notes 23/24 to test1; HOT/EOT carries forward. See CLAUDE-BUILD-HANDOFF-0.54.0-preview2-test2.md for artifact, checks and remaining work. Private unsigned evaluation; no public release. Sensor inspector/burst export and shared saved maps remain planned.
 
 > Note 23: custom receive frequencies. ADS-B/UAT allocation locks removed in source; normal frequencies remain presets, and receiver setup preserves an explicit custom target. Capture compatibility checks remain. See VALIDATION-NOTE23-CUSTOM-RECEIVE.md for validation and Claude handoff. No new release ZIP.
