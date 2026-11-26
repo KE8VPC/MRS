@@ -1,0 +1,7 @@
+# M.R.S. 0.54.0-preview2-test3 — compiled theme correction
+
+November 26, 2026. Corrects missing dark button/tab/field styling in test2. App.xaml still referenced ClaudeTheme.xaml in source, but the built assembly loaded an older compiled application dictionary (7 resources, zero merged dictionaries, no Mrs.PrimaryButton). The App.baml build artifact predated current source. A clean WPF build is required; build.ps1 now cleans Release/win-x64 before publishing. New self-checks verify the compiled dictionary, implicit control styles, dark button surface/template and primary/danger styles rather than assuming source XAML is loaded.
+
+Carries all test2 content unchanged: custom ADS-B/UAT receive targets, mesh Tune receiver, existing HOT/EOT and all test1 receive/Fox/FT8 improvements. Sensor inspection/filtering/export and shared offline-map saving remain unimplemented. No new protocol support claimed.
+
+Extract all contents into a new folder and run MRS.exe. Retain prior builds and back up your data; executable folders still share per-user settings/library. Unsigned private test correction, not a public release. No live RF, GPS, physical TX or website/API operation during validation. See the Claude handoff for final checks/artifact details.

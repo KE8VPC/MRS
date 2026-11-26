@@ -127,3 +127,7 @@ User authorized next portable test update. Version/header now 0.54.0-preview2-te
 ## Test2 portable verification complete — November 26, 2026
 
 Read CLAUDE-BUILD-HANDOFF-0.54.0-preview2-test2.md. ZIP built from 4c16019; 2,317 checks, 17 aviation cases, four sensor controls, full/radio-data UI smokes and 54 extracted receive checks passed. CRC/executable/support-file hashes verified. Private unsigned testing only; no public upload. Notes 23/24 included, sensor inspector/export and offline-map manager still planned.
+
+## Note 25 compiled theme correction — November 26, 2026
+
+Test2 runtime loaded stale App.baml (7 resources, no merged dictionary), despite current App.xaml referencing ClaudeTheme. Clean rebuild restores 4 local resources and one 29-entry theme dictionary. build.ps1 now cleans before publishing; self-tests verify compiled theme/styles. Version/header 0.54.0-preview2-test3. Read UPDATE-0.54.0-preview2-test3.md. Corrected portable validation/packaging follows; no public release.
