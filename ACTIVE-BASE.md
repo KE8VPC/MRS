@@ -135,3 +135,7 @@ Test2 runtime loaded stale App.baml (7 resources, no merged dictionary), despite
 ## Test3 theme correction verified — November 26, 2026
 
 Read CLAUDE-BUILD-HANDOFF-0.54.0-preview2-test3.md. Clean-build theme restored and inspected in extracted ZIP; 2,324 self-checks and full/radio UI smokes passed. Corrected private portable built from 622026a; no public upload/push. Test2 remains unchanged for provenance.
+
+## Claude follow-ups - November 30, 2026
+
+Commits 9761a8d (note 23: decoder setup keeps profile defaults unless the receiver box is within 5 MHz or a target is requested), 5e29908 (note 17: repeated same-rate backlog overflow stops reconnecting and recommends a lower rate) and e1ae763 (note 19: Fox Hunt suggests 2.4 MS/s for narrowband targets). 2,339 self-checks and ui/fox-tools/receive-modes smokes passed from a scratch publish; no package. Read VALIDATION-CLAUDE-2026-11-30.md and review through git.
