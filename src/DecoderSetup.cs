@@ -4,6 +4,16 @@ internal sealed record DecoderProfile(string Key,string Name,string Mode,double 
 internal sealed record DecoderRecommendation(int Rate,bool DisableHf,int OffsetKhz,string Mode,double Filter);
 internal static class DecoderSetup
 {
+    // A receiver field within this distance of a profile default counts as a deliberate nearby target
+    // (for example 1090.1 MHz for ADS-B). Anything farther is another workspace's frequency, so the
+    // profile default is used and the receiver frequency is only offered as an explicit alternative.
+    internal const long DefaultTargetWindowHz=5000000;
+    internal static long ChooseTarget(DecoderProfile p,long? requested,long? receiverField)
+    {
+        if(requested is long r&&r>0)return r;
+        if(p.DefaultHz is long d)return receiverField is long f&&Math.Abs(f-d)<=DefaultTargetWindowHz?f:d;
+        return receiverField??0;
+    }
     internal static readonly DecoderProfile[] Profiles=[
         new("adsb","ADS-B / Mode S","AM",15000,2000000,2000000,DefaultHz:1090000000),
         new("uat","UAT","AM",15000,2083334,1600000,DefaultHz:978000000),

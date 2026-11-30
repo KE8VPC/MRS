@@ -8,11 +8,13 @@ public partial class MainWindow
     private readonly ComboBox setupProfile=new(){ItemsSource=DecoderSetup.Profiles,DisplayMemberPath="Name",SelectedIndex=0};
     private readonly TextBlock setupReport=new(){TextWrapping=TextWrapping.Wrap,Foreground=Brushes.LightSteelBlue,Margin=new Thickness(0,6,0,0)};
     private readonly TextBlock setupResult=new(){TextWrapping=TextWrapping.Wrap,Foreground=Brushes.Aquamarine};
+    private readonly Button setupUseReceiver=new(){Content="Use receiver frequency instead",Visibility=Visibility.Collapsed,ToolTip="Use the frequency in the receiver box as this decoder's target"};
     private long? requestedSetupTarget;
     private void InitializeDecoderSetup()
     {
         DecoderSetupHost.Children.Add(setupProfile);
         var apply=new Button{Content="Apply recommended settings",ToolTip="Stops reception and finalizes recordings before applying the profile"};DecoderSetupHost.Children.Add(apply);
+        DecoderSetupHost.Children.Add(setupUseReceiver);setupUseReceiver.Click+=(_,_)=>{if(SetupField() is long hz){requestedSetupTarget=hz;setupResult.Text="";RefreshDecoderSetup();}};
         setupReport.Visibility=Visibility.Collapsed;DecoderSetupHost.Children.Add(setupReport);DecoderSetupHost.Children.Add(setupResult);
         setupProfile.SelectionChanged+=(_,_)=>{requestedSetupTarget=null;setupResult.Text="";RefreshDecoderSetup();};
         apply.Click+=(_,_)=>ApplyDecoderRecommendation();RefreshDecoderSetup();
@@ -22,13 +24,17 @@ public partial class MainWindow
         setupProfile.SelectedItem=DecoderSetup.Profiles.Single(p=>p.Key==key);requestedSetupTarget=target;
         SidebarTabs.SelectedIndex=0;DecoderSetupExpander.IsExpanded=true;DecoderSetupExpander.BringIntoView();RefreshDecoderSetup();
     }
-    private long SetupTarget(DecoderProfile p)=>requestedSetupTarget??(FrequencyLibrary.TryFrequency(FrequencyBox.Text,out long hz)?hz:p.DefaultHz??0);
+    private long? SetupField()=>FrequencyLibrary.TryFrequency(FrequencyBox.Text,out long hz)?hz:null;
+    private long SetupTarget(DecoderProfile p)=>DecoderSetup.ChooseTarget(p,requestedSetupTarget,SetupField());
     private void RefreshDecoderSetup()
     {
         if(setupProfile.SelectedItem is not DecoderProfile p||!ready)return;
         try
         {
             long target=SetupTarget(p);var recommendation=DecoderSetup.Recommend(p,SelectedBackend);
+            long? field=SetupField();bool usingDefault=requestedSetupTarget==null&&p.DefaultHz==target&&field is long f0&&f0!=target;
+            setupUseReceiver.Visibility=usingDefault?Visibility.Visible:Visibility.Collapsed;
+            string targetLine=target>0?$"Target {target/1e6:0.######} MHz"+(usingDefault?$" (profile default; the receiver box shows {field!.Value/1e6:0.######} MHz)":requestedSetupTarget!=null?" (requested)":"")+"\n":"";
             bool applied=rfMode&&receiver.AppliedFrequency>0;
             int rate=applied?receiver.AppliedRate:SelectedSampleRate,gain=applied?receiver.AppliedGain:SelectedGain;
             var channel=applied?receiver.AppliedChannel!:SelectedChannel(target);
@@ -37,7 +43,7 @@ public partial class MainWindow
             var issues=DecoderSetup.Check(p,target,new(center,rate,width,IqSampleFormat.Unsigned8),applied?receiver.Backend:SelectedBackend,gain,channel,applied?receiver.SamplingMode:SelectedSamplingMode);
             if(target<=0)issues=[..issues,"Enter the desired station frequency first."];
             if(p.Key=="atsc"&&!SelectedHackRf)issues=[..issues,"The available RTL-SDR sample rates cannot capture a 6 MHz TV channel. Select HackRF for ATSC."];
-            setupReport.Text=(p.Key=="paging"?"POCSAG 512 may benefit from a 6 kHz filter; wider paging signals may need a wider filter.\n":"")+(applied?(receiver.IsReplay?"Current replay (settings cannot repair an existing recording)":"Current receiver"):"Selected settings (receiver stopped)")+"\n"+(issues.Length==0?"Capture/settings checks passed. Signal quality and decoder support still determine results.":string.Join("\n",issues.Select(i=>"• "+i)))+$"\nRecommendation: {recommendation.Rate/1e6:0.###} MS/s · {recommendation.Mode} / {recommendation.Filter/1000:0.###} kHz · offset {(SelectedHackRf?recommendation.OffsetKhz:0):+0;-0;0} kHz"+(recommendation.DisableHf?" · HF hardware filter off":"")+".\nApplying stops reception, finalizes recordings and disables automatic modulation changes. It preserves gain and does not start a decoder. Start / Apply the receiver afterward.";
+            setupReport.Text=targetLine+(p.Key=="paging"?"POCSAG 512 may benefit from a 6 kHz filter; wider paging signals may need a wider filter.\n":"")+(applied?(receiver.IsReplay?"Current replay (settings cannot repair an existing recording)":"Current receiver"):"Selected settings (receiver stopped)")+"\n"+(issues.Length==0?"Capture/settings checks passed. Signal quality and decoder support still determine results.":string.Join("\n",issues.Select(i=>"• "+i)))+$"\nRecommendation: {recommendation.Rate/1e6:0.###} MS/s · {recommendation.Mode} / {recommendation.Filter/1000:0.###} kHz · offset {(SelectedHackRf?recommendation.OffsetKhz:0):+0;-0;0} kHz"+(recommendation.DisableHf?" · HF hardware filter off":"")+".\nApplying stops reception, finalizes recordings and disables automatic modulation changes. It preserves gain and does not start a decoder. Start / Apply the receiver afterward.";
         }
         catch(Exception ex){setupReport.Text="Setup check: "+ex.Message;}
     }
