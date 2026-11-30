@@ -9,6 +9,7 @@ public partial class MainWindow
     private sealed record RecoveryPlan(string Identity, long Frequency, int Rate, int Gain, bool Wide, string Mode = "NFM", double Bandwidth = 0, bool Agc = true, int SamplingMode = 0, string Backend = "RTL", CaptureOffset? Offset = null, double Ppm = 0);
     private RecoveryPlan? recoveryPlan;
     private int recoveryAttempts;
+    private int overflowStreak, overflowRate;
     private readonly ReceiverRecovery.Health recoveryHealth = new();
     private CancellationTokenSource? recoveryCancellation;
     private void CancelRecovery()
@@ -27,10 +28,14 @@ public partial class MainWindow
     }
     private async void HandleReceiverEnd(string message)
     {
-        var plan = recoveryPlan; int usedAttempts = recoveryHealth.Sustained ? 0 : recoveryAttempts;
+        var plan = recoveryPlan; bool sustained = recoveryHealth.Sustained; int usedAttempts = sustained ? 0 : recoveryAttempts;
+        int endedRate = plan?.Rate ?? activeRate; string endedBackend = plan?.Backend ?? SelectedBackend;
+        var overflow = ReceiverRecovery.Overflow(ReceiverRecovery.IsBacklogOverflow(message), sustained, overflowStreak, endedRate == overflowRate);
+        overflowStreak = overflow.Streak; if (overflow.Streak > 0) overflowRate = endedRate;
         if (usedAttempts == 0 && recoveryAttempts > 0) Log("Reconnect budget reset after at least 30 seconds of continuous I/Q reception.");
         bool retry = !receiver.IsReplay && AutoReconnectCheck.IsChecked == true && plan != null;
         Stop(); RtlStatus.Text = message; Log(message);
+        if (overflow.StopRetrying) { RtlStatus.Text = ReceiverRecovery.OverflowAdvice(endedRate, endedBackend); Log(RtlStatus.Text); return; }
         if (!retry || plan == null || closing) return;
         if (usedAttempts >= 3) { RtlStatus.Text = "Reconnect limit reached. Use Find and Start to begin a new session."; Log(RtlStatus.Text); return; }
         recoveryCancellation = new CancellationTokenSource(); var token = recoveryCancellation.Token;
