@@ -20,6 +20,7 @@ public static class SelfTests
         RecoveryHealthTests.Run(Check);
         AviationTuneTargetTests.Run(Check);
         DecoderSetupTargetTests.Run(Check);
+        FoxRateAdviceTests.Run(Check);
         ReceiveThroughputTests.Run(Check);
         ReceiverRefinementTests.Run(Check);
         PagingTests.Run(Check);
