@@ -1,3 +1,7 @@
+## Note 26 — trunk activity layout fix, November 30, 2026
+
+Fixed in source: reserve a stable P25/DMR following strip below the tuning bar, single-line trim with full tooltip, no changing header height on call transitions. Fleet smoke measured stable navigation/header across idle/P25/DMR/both/idle at 1040x740 and 1366x768; DMR following smoke passed. See VALIDATION-NOTE26-TRUNK-STATUS-LAYOUT.md. Not yet in a portable update; test3 ZIP unchanged.
+
 # Current evaluation roadmap — November 26, 2026
 
 > Note 25 correction: test3 restores missing dark controls caused by stale compiled App resources in test2. build.ps1 cleans before publishing; seven compiled-theme checks added. 2,324 self-checks, full UI/radio smokes and extracted-package checks passed; restored theme visually verified. Read CLAUDE-BUILD-HANDOFF-0.54.0-preview2-test3.md. No RF feature changes or public upload.

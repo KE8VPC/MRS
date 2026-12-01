@@ -9,6 +9,7 @@ public partial class MainWindow
  internal async Task RenderUpdate039Smoke(Action<string> capture)
  {
   async Task WaitUi(Func<bool> condition){for(int n=0;n<500&&!condition();n++)await Task.Delay(20);if(!condition())throw new InvalidOperationException("Receiver pool did not reach requested state.\n"+string.Join("\n",FleetWindows().Select(w=>$"{w.workspaceSlot}: role={w.fleetProfile.Role}, group={w.fleetProfile.Group}, rf={w.rfMode}, owner={w.fleetOwner?.workspaceSlot}, running={w.trunkRadio.Running}, busy={w.fleetVoiceBusy}, Hz={w.receiver.AppliedFrequency}, model={w.trunkRadio.Model.Status}, log={w.LogBox.Text[^Math.Min(500,w.LogBox.Text.Length)..]}")));}
+  VerifyFollowingStatusLayout();
   Stop();var windows=new List<MainWindow>();var original=fleetProfile;
   try{
    fleetProfile=new(workspaceSlot,"Synthetic control","Trunk control","Synthetic group");ReflectFleet();
