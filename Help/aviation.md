@@ -19,3 +19,9 @@ Regional road files remain optional, separate downloads/imports. This is a refer
 ## Readable messages
 
 VDL2 rows show link-message types, From/To addresses, reported airports and advertised channel frequencies when decoded. Supported CPDLC elements show their text, with partial elements marked explicitly. The raw frame and decoder JSON remain in the inspector. Search Help for VDL2 to read the field and validation details.
+
+## Compact map workspace
+
+Aviation help opens this manual; hover over it for setup guidance. The aircraft table and map share a draggable divider, with more space assigned to the map initially. Zoom and Fit stay visible; expand Map options for online/offline detail, following and trail controls. Map status is a single line; hover for the complete source, coverage and error message.
+
+Aircraft freshness: unknown positions stay blank. Altitude/speed and map positions expire after 60 seconds; aircraft rows expire after 15 minutes. Live/replay and address classes remain separate. Table timestamps are local processing times.

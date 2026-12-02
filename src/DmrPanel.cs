@@ -185,7 +185,7 @@ public sealed class DmrPanel : UserControl
 
 
 
-        head.Children.Add(new TextBlock{Text="Select NFM, typically 12.5–16 kHz. DMR / Cap+ control IDs and LTR Standard outbound signaling run alongside FM audio. NET/SITE appear only when decoded; equal color codes never merge frequencies. LTR area/home/group is not a unique system ID. Confirmed-only requires three matching observations: DMR within 10 seconds, LTR within 60 seconds. Optional tentative/noisy views show weaker evidence with explicit labels. Auto-save needs repeated confirmed observations; your labels stay intact. Use the controls above for DMR/NXDN voice. Use Trunk following for P25 / mapped Capacity Plus following. Raw DMR/LTR fields are in Analysis.",TextWrapping=TextWrapping.Wrap,Foreground=Brushes.LightSteelBlue,Margin=new Thickness(0,6,0,8)});
+        head.Children.Add(WorkspaceHelp.Button("DMR / LTR help","DMR","Select NFM, typically 12.5–16 kHz. DMR / Cap+ control IDs and LTR Standard outbound signaling run alongside FM audio. NET/SITE appear only when decoded; equal color codes never merge frequencies. LTR area/home/group is not a unique system ID. Confirmed-only requires three matching observations: DMR within 10 seconds, LTR within 60 seconds. Optional tentative/noisy views show weaker evidence with explicit labels. Auto-save needs repeated confirmed observations; your labels stay intact. Use the controls above for DMR/NXDN voice. Use Trunk following for P25 / mapped Capacity Plus following. Raw DMR/LTR fields are in Analysis."));
 
 
 

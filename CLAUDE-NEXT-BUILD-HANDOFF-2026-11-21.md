@@ -109,3 +109,7 @@ User requested direct tuning from the mesh workspace. Source now adds Tune recei
 Claude review: inspect src/RadioDataControls.cs and Help/mesh-sdr.md. Field acceptance: start a receiver, enter a supported frequency for each profile, click Tune receiver and confirm actual tuning; verify parameters stay intact, invalid input is explained, and stopped/replay states do not silently retune. No live RF test or new portable release is claimed.
 
 Validation: Release compile succeeded with zero warnings/errors; git whitespace check passed. No live receiver test performed.
+
+## Note 27 — optimize map and decoder workspaces, December 2, 2026
+
+Delivered source portion of notes 2/15: Aviation help/tooltips replace persistent paragraphs and map receives larger default split; Fox GPS/log setup and detailed readings fold away while status indicators remain visible; map options fold; DMR/NXDN help paragraphs become tooltips/manual links. Both map canvases exceed 160 DIP at 1040x740/1366x768 in the tested default layout. Final Fox-tools/full UI smoke passed; 2,339 initial source checks passed. Read VALIDATION-NOTE27-COMPACT-WORKSPACES.md for exact scope/evidence. Larger UI/DPI/docked-spectrum matrix remains open; no package or publication in this change.

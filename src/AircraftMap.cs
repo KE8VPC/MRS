@@ -17,7 +17,7 @@ internal sealed class AircraftMap : UserControl, IDisposable
     private readonly CheckBox allTrails=new(){Content="All trails",Foreground=Brushes.White};
     private AircraftRow[] history=[];
     private readonly CheckBox follow=new(){Content="Follow selected",Foreground=Brushes.White};
-    private readonly TextBlock info=new(){Foreground=Brushes.LightSteelBlue,TextWrapping=TextWrapping.Wrap};
+    private readonly TextBlock info=new(){Foreground=Brushes.LightSteelBlue,TextWrapping=TextWrapping.NoWrap,TextTrimming=TextTrimming.CharacterEllipsis,FontSize=12};
     private readonly OfflineDetailSelection mapDetail=new();
     private readonly HttpClient http=new(){Timeout=TimeSpan.FromSeconds(12)};
     private readonly CancellationTokenSource cancel=new();
@@ -38,7 +38,9 @@ internal sealed class AircraftMap : UserControl, IDisposable
         var controls=new WrapPanel();header.Children.Add(controls);
         void Button(string label,Action action){var b=new Button{Content=label,Padding=new Thickness(8,2,8,2)};b.Click+=(_,_)=>action();controls.Children.Add(b);}
         Button("−",()=>Zoom(-1,new Point(canvas.ActualWidth/2,canvas.ActualHeight/2)));Button("+",()=>Zoom(1,new Point(canvas.ActualWidth/2,canvas.ActualHeight/2)));Button("Fit aircraft",Fit);Button("Load offline detail…",()=>_=ChooseOfflineDetail());Button("Remove detail",()=>mapDetail.Remove());Button("Map attribution",()=>MessageBox.Show("Offline: Made with Natural Earth (public domain).\n"+mapDetail.Description+"\nOnline streets: © OpenStreetMap contributors, https://www.openstreetmap.org/copyright", "Map sources"));
-        controls.Children.Add(online);controls.Children.Add(follow);controls.Children.Add(trails);controls.Children.Add(allTrails);header.Children.Add(info);root.Children.Add(canvas);Content=root;
+        var options=new WrapPanel();
+        foreach(var child in controls.Children.Cast<UIElement>().Skip(3).ToArray()){controls.Children.Remove(child);options.Children.Add(child);}
+        options.Children.Add(online);options.Children.Add(follow);options.Children.Add(trails);options.Children.Add(allTrails);controls.Children.Add(new Expander{Header="Map options",Content=options,MaxWidth=480,VerticalAlignment=VerticalAlignment.Top,Foreground=Brushes.LightSteelBlue});WorkspaceHelp.CompactStatus(info);header.Children.Add(info);root.Children.Add(canvas);Content=root;
         online.ToolTip="Downloads visible map tiles from OpenStreetMap. The provider receives your IP and viewed map area, not aircraft messages. No bulk download.";
         online.Checked+=(_,_)=>Draw();online.Unchecked+=(_,_)=>Draw();follow.Checked+=(_,_)=>Draw();
         foreach(var option in new[]{trails,allTrails}){option.Checked+=(_,_)=>Draw();option.Unchecked+=(_,_)=>Draw();}
@@ -47,6 +49,7 @@ internal sealed class AircraftMap : UserControl, IDisposable
         canvas.MouseMove+=(_,e)=>{if(drag is {} p){var n=e.GetPosition(canvas);double size=256*Math.Pow(2,zoom);cx=Wrap(cx-(n.X-p.X)/size);cy=Math.Clamp(cy-(n.Y-p.Y)/size,0,1);drag=n;Draw();}};
         canvas.MouseLeftButtonUp+=(_,_)=>{drag=null;canvas.ReleaseMouseCapture();};canvas.LostMouseCapture+=(_,_)=>drag=null;
     }
+    internal double ViewportHeight=>canvas.ActualHeight;
     private async Task ChooseOfflineDetail(){var picker=new OpenFileDialog{Filter="Offline GeoJSON|*.geojson;*.json",Title="Load local WGS84 road / place / boundary detail"};if(picker.ShowDialog(Window.GetWindow(this))!=true)return;online.IsChecked=false;try{await LoadOfflineDetail(picker.FileName);}catch(Exception ex){MessageBox.Show(ex.Message,"Offline detail import");}}
     internal Task ConfigureOfflineDetail(string settingsPath)=>mapDetail.Configure(settingsPath);
     internal async Task LoadOfflineDetail(string path){online.IsChecked=false;await mapDetail.Load(path);}

@@ -9,6 +9,7 @@ public partial class MainWindow
  internal async Task RenderFoxToolsSmoke()
  {
   if(foxTab==null||!WorkspaceTabs.Items.Contains(foxTab)||((TabControl)AmateurTab.Content).Items.Contains(foxTab))throw new IOException("Fox Hunt is not a main workspace");
+  await VerifyCompactMapWorkspaces();
   var now=DateTimeOffset.UtcNow;foxSession.Points.AddRange(FoxAnalysisTests.Route(now));foreach(var point in foxSession.Points.AsEnumerable().Reverse().Take(12))foxRows.Add(point);
   var syntheticMap=Path.Combine(dataFolder,"synthetic-road-detail.geojson");File.WriteAllText(syntheticMap,FoxAnalysisTests.SyntheticRoads);await foxMap.LoadDetail(syntheticMap);
   SelectWorkspace(foxTab);UpdateLayout();foxMap.Update(foxSession.Points,null);foxMap.Fit();await CalculateFoxEstimate();

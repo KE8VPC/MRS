@@ -143,3 +143,7 @@ Commits 9761a8d (note 23: decoder setup keeps profile defaults unless the receiv
 ## Note 26 stable trunk status — November 30, 2026
 
 Codex reserves a fixed-height single-line P25/DMR status strip so calls do not shift navigation/content; ellipsis and full-text tooltips handle long labels. Read VALIDATION-NOTE26-TRUNK-STATUS-LAYOUT.md. Clean diagnostic publish, fleet layout checks at 1040x740/1366x768 and DMR-follow smoke passed. No portable ZIP update or push.
+
+## Note 27 compact workspaces — December 2, 2026
+
+Read VALIDATION-NOTE27-COMPACT-WORKSPACES.md. Aviation/Fox maps gain space; guidance moves to Help/tooltips, Fox setup and measurements are collapsible, map options fold, and DMR/voice paragraphs become Help buttons. Initial self-tests: 2,339 passed. Final minimum/laptop map measurements, Fox-tools and full UI smokes passed; synthetic screenshots inspected. Source only, test3 ZIP unchanged; no push.
