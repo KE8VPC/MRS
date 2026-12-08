@@ -147,3 +147,7 @@ Codex reserves a fixed-height single-line P25/DMR status strip so calls do not s
 ## Note 27 compact workspaces — December 2, 2026
 
 Read VALIDATION-NOTE27-COMPACT-WORKSPACES.md. Aviation/Fox maps gain space; guidance moves to Help/tooltips, Fox setup and measurements are collapsible, map options fold, and DMR/voice paragraphs become Help buttons. Initial self-tests: 2,339 passed. Final minimum/laptop map measurements, Fox-tools and full UI smokes passed; synthetic screenshots inspected. Source only, test3 ZIP unchanged; no push.
+
+## Claude takes over; two-receiver LCN discovery and test4 - December 8, 2026
+
+The user asked Claude to take over active M.R.S. work (Codex may still be asked to cross-check). c04ae73 adds two-receiver DMR LCN discovery: the discovery receiver stays on control and records assignments, and a camping receiver (another open receiver window) matches call starts/ends on unresolved candidates. Voice-pool dispatch and following skip a camping receiver. Portable 0.54.0-preview2-test4 built from 2e6f5ad: 2,356 self-checks and LCN/fleet/DMR-follow/UI smokes passed, and the extracted package was verified. Read CLAUDE-BUILD-HANDOFF-0.54.0-preview2-test4.md. Private, unsigned, not pushed.
