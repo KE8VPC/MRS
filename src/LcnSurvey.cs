@@ -14,6 +14,7 @@ internal sealed class SurveyDocument
  public int Required{get;set;}=3;public int DwellSeconds{get;set;}=4;public int FollowSeconds{get;set;}=20;
  public int? ControlColorCode{get;set;}
  public bool WaitForEnd{get;set;}=true;
+ public int CampSeconds{get;set;}=45;
  public bool SaveToLibrary{get;set;}=true;
  public bool Follow{get;set;}public bool TryTentative{get;set;}public string Protocol{get;set;}="";
  public Dictionary<string,string> Calls{get;set;}=[];public Dictionary<int,int> NextCandidate{get;set;}=[];
@@ -44,8 +45,8 @@ internal sealed class LcnSurvey
   var list=frequencies.Distinct().Order().ToArray();if(string.IsNullOrWhiteSpace(scope)||scope.Length>1000||control<=0||control>6000000000||list.Length is 0 or >512||!list.Contains(control)||list.Any(h=>h<=0||h>6000000000))throw new IOException("Choose one site, with its control/rest frequency included in the saved candidate list (maximum 512).");
   Data=new(){Scope=scope,ControlHz=control,Frequencies=list,Required=Math.Clamp(required,1,20)};Dirty=true;Stop("Site selected");
  }
- internal void Start(DateTimeOffset now){Dirty=true;if(Data.Frequencies.Length==0)throw new IOException("Select a site first.");Running=true;pending=null;cap=new();lastControl=now;Request(Data.ControlHz,"Returning",now);Log(now,"Returning to selected control/rest; waiting for validated signaling");}
- internal void Stop(string reason="Stopped; progress retained"){Running=false;Generation++;AppliedHz=0;DesiredHz=0;pending=null;Phase="Stopped";Message=reason;}
+ internal void Start(DateTimeOffset now,bool camp=false){Dirty=true;if(Data.Frequencies.Length==0)throw new IOException("Select a site first.");Running=true;this.camp=camp;campGrants.Clear();campCurrent=0;campIndex=-1;CampAppliedHz=0;CampUnmatched=0;campCheckAt=default;campActivity=DateTimeOffset.MinValue;pending=null;cap=new();lastControl=now;Request(Data.ControlHz,"Returning",now);Log(now,"Returning to selected control/rest; waiting for validated signaling");}
+ internal void Stop(string reason="Stopped; progress retained"){Running=false;camp=false;CampAppliedHz=0;campCurrent=0;Generation++;AppliedHz=0;DesiredHz=0;pending=null;Phase="Stopped";Message=reason;}
  private void Request(long hz,string phase,DateTimeOffset now){DesiredHz=hz;AppliedHz=0;Phase=phase;Generation++;deadline=now.AddSeconds(6);cap=new();}
  internal void Applied(long hz,DateTimeOffset now){if(!Running||hz!=DesiredHz)return;AppliedHz=hz;if(Phase=="Tuning probe"){Phase="Probe";deadline=now.AddSeconds(Data.DwellSeconds);confirmedThisProbe=false;}else {Phase="Reacquiring";deadline=now.AddSeconds(5);}Log(now,Phase+" · "+PlanCsv.MHz(hz)+" MHz");}
  internal void Tick(DateTimeOffset now)
@@ -80,14 +81,15 @@ internal sealed class LcnSurvey
   }
   if(Phase!="Control")return;
   // Maintain call identity even for passed channels and complete Cap+ busy/idle transitions.
-  var assignments=new List<(int Lcn,int Slot,uint Tg,uint? Radio)>();
-  if(grant&&f.Group&&f.Destination is uint tg)assignments.Add((f.GrantChannel!.Value,f.GrantSlot!.Value,tg,f.Source));
-  if(cap.Feed(f,now) is {} status){var active=status.Groups.Select(g=>$"{(g.Lsn+1)/2}:{(g.Lsn-1)%2+1}").ToHashSet();foreach(var key in Data.Calls.Keys.Where(k=>!active.Contains(k)).ToArray()){Data.Calls.Remove(key);Dirty=true;}foreach(var g in status.Groups)assignments.Add(((g.Lsn+1)/2,(g.Lsn-1)%2+1,(uint)g.Talkgroup,null));}
+  var assignments=new List<(int Lcn,int Slot,uint Tg,uint? Radio,bool Status)>();
+  if(grant&&f.Group&&f.Destination is uint tg)assignments.Add((f.GrantChannel!.Value,f.GrantSlot!.Value,tg,f.Source,false));
+  if(cap.Feed(f,now) is {} status){var active=status.Groups.Select(g=>$"{(g.Lsn+1)/2}:{(g.Lsn-1)%2+1}").ToHashSet();foreach(var key in Data.Calls.Keys.Where(k=>!active.Contains(k)).ToArray()){Data.Calls.Remove(key);Dirty=true;}foreach(var g in status.Groups)assignments.Add(((g.Lsn+1)/2,(g.Lsn-1)%2+1,(uint)g.Talkgroup,null,true));}
   SurveyGrant? choice=null;
   foreach(var a in assignments){if(a.Lcn is <1 or >4094||a.Slot is not(1 or 2)||a.Tg==0)continue;if(!Data.Observed.Contains(a.Lcn)){Data.Observed.Add(a.Lcn);Dirty=true;}uint? radio=a.Radio is >0?a.Radio:null;string token=Call(a.Lcn,a.Slot,a.Tg,radio);var next=new SurveyGrant(a.Lcn,a.Slot,a.Tg,radio,f.ColorCode,token,now);
+   if(camp){RecordCampGrant(a.Lcn,a.Slot,a.Tg,radio,f.ColorCode,a.Status,now);continue;}
    if(choice==null&&(!Passed(a.Lcn)||Data.Follow))choice=next;
   }
-  if(choice!=null)BeginProbe(choice,now);
+  if(choice!=null&&!camp)BeginProbe(choice,now);
  }
  private void BeginProbe(SurveyGrant grant,DateTimeOffset now)
  {
@@ -118,6 +120,56 @@ internal sealed class LcnSurvey
   if(Data.Evidence.Count>=20000){Stop("Research evidence limit reached; export and archive before continuing");return;}
   Data.Evidence.Add(new(g.Lcn,AppliedHz,g.Slot,g.Group,f.Source,f.ColorCode,g.Call,now,result));Dirty=true;
  }
+ // Two-receiver discovery (camping receiver). This receiver stays on control/rest and records
+ // assignments; a second receiver waits on one unresolved candidate and reports group full LC from
+ // voice headers and terminators. Because it is already listening when a call starts, it hears the
+ // header that a single receiver arriving after the assignment usually misses.
+ private sealed record CampGrant(long Id,int Lcn,int Slot,uint Group,uint? Radio,int ColorCode,bool Status,DateTimeOffset First,DateTimeOffset Last);
+ private readonly List<CampGrant> campGrants=[];private long campSerial;private bool camp;private long campCurrent;private int campIndex=-1;
+ private DateTimeOffset campDeadline,campCheckAt,campActivity=DateTimeOffset.MinValue;
+ internal bool Camping=>Running&&camp;internal long CampAppliedHz{get;private set;}internal int CampUnmatched{get;private set;}
+ internal const double CampRepeatSeconds=4,CampHeaderSeconds=8,CampTerminatorSeconds=180,CampEarlySeconds=1,CampActivitySeconds=3;
+ // Capacity Plus channel status lists one-byte talkgroups; full LC carries the whole ID.
+ internal static bool CampGroupMatches(uint assigned,bool fromStatus,uint voice)=>fromStatus?(voice&0xFF)==assigned:voice==assigned;
+ private void RecordCampGrant(int lcn,int slot,uint group,uint? radio,int cc,bool status,DateTimeOffset now)
+ {
+  campGrants.RemoveAll(g=>(now-g.Last).TotalSeconds>CampTerminatorSeconds);
+  int i=campGrants.FindLastIndex(g=>g.Lcn==lcn&&g.Slot==slot&&g.Group==group&&(g.Radio==null||radio==null||g.Radio==radio)&&(now-g.Last).TotalSeconds<=CampRepeatSeconds);
+  if(i>=0){campGrants[i]=campGrants[i] with{Last=now,Radio=campGrants[i].Radio??radio};return;}
+  if(campGrants.Count>=2000)campGrants.RemoveAt(0);
+  campGrants.Add(new(++campSerial,lcn,slot,group,radio,cc,status,now,now));
+ }
+ private long[] CampOpen(){var rows=Rows();return Data.Frequencies.Where(h=>h!=Data.ControlHz&&!(Data.Roles.TryGetValue(h,out string? role)&&role.StartsWith("Control"))&&!rows.Any(r=>r.Hz==h&&r.Status=="Passed")).ToArray();}
+ internal long CampTarget(DateTimeOffset now)
+ {
+  if(!Camping)return 0;if(campCurrent!=0&&now<campCheckAt)return campCurrent;campCheckAt=now.AddSeconds(1);
+  var open=CampOpen();
+  if(open.Length==0){if(campCurrent!=0)Log(now,"Every candidate is mapped or is control/rest; camping receiver idle");campCurrent=0;CampAppliedHz=0;return 0;}
+  bool tuning=campCurrent!=0&&CampAppliedHz!=campCurrent;bool active=(now-campActivity).TotalSeconds<CampActivitySeconds;
+  if(campCurrent!=0&&open.Contains(campCurrent)&&(tuning||now<campDeadline||active))return campCurrent;
+  campIndex=(campIndex+1)%open.Length;long next=open[campIndex];
+  if(next==campCurrent&&CampAppliedHz==next){campDeadline=now.AddSeconds(Data.CampSeconds);return next;}
+  campCurrent=next;CampAppliedHz=0;campDeadline=now.AddSeconds(Data.CampSeconds+6);Log(now,"Camping receiver moving to "+PlanCsv.MHz(next)+" MHz");return next;
+ }
+ internal void CampApplied(long hz,DateTimeOffset now){if(!Camping||hz!=campCurrent)return;CampAppliedHz=hz;campDeadline=now.AddSeconds(Data.CampSeconds);Log(now,"Camping on "+PlanCsv.MHz(hz)+" MHz; waiting for a call to start there");}
+ internal void ObserveCamp(DmrReception r)
+ {
+  if(!Camping||CampAppliedHz==0||r.Context.Replay||r.Context.FrequencyHz!=CampAppliedHz)return;var f=r.Fields;var now=r.Seen;long hz=CampAppliedHz;
+  if(!f.LinkValid||f.SlotCorrections>1||f.ColorCode is <0 or >15||f.DataType is not(1 or 2)||!f.Group||f.Destination is not uint tg||tg==0||!Compatible(f))return;
+  campActivity=now;bool header=f.DataType==1;string what=header?"call start":"call end";
+  var matches=campGrants.Where(g=>CampGroupMatches(g.Group,g.Status,tg)&&(g.Radio==null||f.Source is null or 0||g.Radio==f.Source)&&(f.Slot==null||f.Slot==g.Slot)&&(now-g.First).TotalSeconds>=-CampEarlySeconds&&(header?(now-g.First).TotalSeconds<=CampHeaderSeconds:(now-g.Last).TotalSeconds<=CampTerminatorSeconds)).ToArray();
+  var lcns=matches.Select(g=>g.Lcn).Distinct().ToArray();
+  if(lcns.Length==0){CampUnmatched++;Log(now,$"{PlanCsv.MHz(hz)} MHz: {what} for TG {tg} without a matching recent assignment; not counted");return;}
+  if(lcns.Length>1){Log(now,$"TG {tg} was recently assigned to LCNs {string.Join("/",lcns.Order())}; ambiguous, not counted");return;}
+  var g=matches.OrderByDescending(x=>x.First).First();
+  if(f.ColorCode!=g.ColorCode){Log(now,$"LCN {g.Lcn}: matching TG on {PlanCsv.MHz(hz)} MHz but color code {f.ColorCode} differs from the assignment's {g.ColorCode}; not counted");return;}
+  string call=$"camp:{g.First.ToUnixTimeMilliseconds()}:{g.Id}";
+  if(Data.Evidence.Any(e=>e.Call==call&&e.Lcn==g.Lcn&&e.Hz==hz&&e.Result=="Match"))return;
+  if(Data.Evidence.Count>=20000){Stop("Research evidence limit reached; export and archive before continuing");return;}
+  Data.Evidence.Add(new(g.Lcn,hz,g.Slot,g.Group,f.Source is uint s&&s>0?s:g.Radio,f.ColorCode,call,now,"Match"));Data.Roles[hz]="Voice — observed";if(!Data.Observed.Contains(g.Lcn))Data.Observed.Add(g.Lcn);Dirty=true;
+  var row=Rows().First(c=>c.Lcn==g.Lcn&&c.Hz==hz);Log(now,$"LCN {g.Lcn} = {PlanCsv.MHz(hz)} MHz: matching {what} (TG {tg}) · {row.Status} {row.Attempts}");
+  if(row.Status=="Passed")campCheckAt=now;
+ }
  internal bool Passed(int lcn)=>Rows().Any(c=>c.Lcn==lcn&&c.Status=="Passed");
  internal SurveyRow[] Rows()
  {
@@ -134,5 +186,5 @@ internal sealed class LcnSurvey
  internal void Reject(int lcn,long hz){if(Running)throw new IOException("Stop discovery before reviewing a candidate.");Data.Rejected[$"{lcn}:{hz}"]=hz;Dirty=true;}
  internal void MarkDirty()=>Dirty=true;
  internal void Save(string file){if(!Dirty)return;Directory.CreateDirectory(Path.GetDirectoryName(file)!);File.WriteAllText(file+".tmp",JsonSerializer.Serialize(Data,new JsonSerializerOptions{WriteIndented=true}));File.Move(file+".tmp",file,true);Dirty=false;}
- internal void Load(string file){if(new FileInfo(file).Length>16000000)throw new IOException("Research file exceeds limit");var d=JsonSerializer.Deserialize<SurveyDocument>(File.ReadAllText(file))??throw new IOException("Empty research file");if(d.Version!=1||d.Excluded==null||d.Excluded.Length>512||d.Frequencies==null||d.Evidence==null||d.Calls==null||d.NextCandidate==null||d.Observed==null||d.Roles==null||d.Rejected==null||d.Roles.Count>512||d.Rejected.Count>20000||d.Required is <1 or >20||d.DwellSeconds is <2 or >15||d.FollowSeconds is <5 or >60||d.Evidence.Count>20000||d.Observed.Count>4094||d.Calls.Count>8188||d.Frequencies.Length>512)throw new IOException("Invalid research data; original left unchanged");if(d.Protocol==null||d.Protocol.Length>100||d.Frequencies.Distinct().Count()!=d.Frequencies.Length||d.Observed.Distinct().Count()!=d.Observed.Count||d.Excluded.Any(h=>h<=0||h>6000000000)||d.Calls.Any(p=>p.Key.Length>40||p.Value==null||p.Value.Length>200)||d.Roles.Any(p=>p.Key<=0||p.Key>6000000000||p.Value==null||p.Value.Length>500))throw new IOException("Invalid research fields; original left unchanged");new LcnSurvey().Configure(d.Scope,d.ControlHz,d.Frequencies,d.Required);if(d.Evidence.Any(e=>e==null||e.Lcn is <1 or >4094||(e.Hz<=0||e.Hz>6000000000)||e.Slot is not(1 or 2)||e.Result is not("Match" or "Contradiction")||string.IsNullOrEmpty(e.Call)||e.Call.Length>200||e.ColorCode is <0 or >15||e.Group is 0 or >16777215)||d.Observed.Any(l=>l is <1 or >4094)||d.NextCandidate.Values.Any(i=>i<0))throw new IOException("Invalid evidence; original left unchanged");if(d.ControlColorCode is <0 or >15)throw new IOException("Invalid control color code");Data=d;Dirty=false;Stop("Saved research loaded — Resume when ready");}
+ internal void Load(string file){if(new FileInfo(file).Length>16000000)throw new IOException("Research file exceeds limit");var d=JsonSerializer.Deserialize<SurveyDocument>(File.ReadAllText(file))??throw new IOException("Empty research file");if(d.Version!=1||d.Excluded==null||d.Excluded.Length>512||d.Frequencies==null||d.Evidence==null||d.Calls==null||d.NextCandidate==null||d.Observed==null||d.Roles==null||d.Rejected==null||d.Roles.Count>512||d.Rejected.Count>20000||d.Required is <1 or >20||d.DwellSeconds is <2 or >15||d.FollowSeconds is <5 or >60||d.CampSeconds is <10 or >600||d.Evidence.Count>20000||d.Observed.Count>4094||d.Calls.Count>8188||d.Frequencies.Length>512)throw new IOException("Invalid research data; original left unchanged");if(d.Protocol==null||d.Protocol.Length>100||d.Frequencies.Distinct().Count()!=d.Frequencies.Length||d.Observed.Distinct().Count()!=d.Observed.Count||d.Excluded.Any(h=>h<=0||h>6000000000)||d.Calls.Any(p=>p.Key.Length>40||p.Value==null||p.Value.Length>200)||d.Roles.Any(p=>p.Key<=0||p.Key>6000000000||p.Value==null||p.Value.Length>500))throw new IOException("Invalid research fields; original left unchanged");new LcnSurvey().Configure(d.Scope,d.ControlHz,d.Frequencies,d.Required);if(d.Evidence.Any(e=>e==null||e.Lcn is <1 or >4094||(e.Hz<=0||e.Hz>6000000000)||e.Slot is not(1 or 2)||e.Result is not("Match" or "Contradiction")||string.IsNullOrEmpty(e.Call)||e.Call.Length>200||e.ColorCode is <0 or >15||e.Group is 0 or >16777215)||d.Observed.Any(l=>l is <1 or >4094)||d.NextCandidate.Values.Any(i=>i<0))throw new IOException("Invalid evidence; original left unchanged");if(d.ControlColorCode is <0 or >15)throw new IOException("Invalid control color code");Data=d;Dirty=false;Stop("Saved research loaded — Resume when ready");}
 }

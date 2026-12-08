@@ -1,6 +1,6 @@
-# DMR LCN discovery — one receiver per system
+# DMR LCN discovery
 
-Keywords: single receiver LCN discovery scan carrier channel map rest control three calls resume incomplete tentative conflict
+Keywords: single receiver two receivers camping receiver LCN discovery scan carrier channel map rest control three calls resume incomplete tentative conflict
 
 ## Start
 
@@ -9,6 +9,18 @@ Start a live quadrature SDR. In Frequencies, right-click a single saved DMR site
 Check Control/rest MHz. A saved decoded control/rest role is preferred; otherwise choose the known control frequency from this site's saved candidates. Manual selection remains user-assigned unless decoded role evidence is received. Calls to pass defaults to 3. Candidate frequencies lets you exclude entries without deleting them. Exclusions and progress persist.
 
 Choose Discover or Follow and learn, then Start / resume discovery. Each receiver has its own site research and tuning state. Use Independent receivers; voice-pool receivers and receivers already following another system cannot be taken over. Two independent receivers can investigate two systems. The older Channel research tab still supports passive cross-receiver correlation.
+
+## Two receivers: camping receiver (recommended when you have a second SDR)
+
+With one receiver, discovery leaves control for each test and usually arrives after the call's voice header has gone by, so many attempts end inconclusive. A second receiver avoids that:
+
+1. Open a second receiver window with **Add receiver**, start live reception on it, and leave it as an Independent receiver (not busy following another system).
+2. In the discovery receiver, choose it under **Camping receiver**, then press Start / resume discovery.
+3. The discovery receiver stays on control/rest and records every assignment (channel number, slot, talkgroup, radio ID and time). The camping receiver waits on one unresolved candidate frequency. When a call starts there, it hears the voice header and matches it to the assignment seen just before; a matching call end also counts.
+4. A match needs the same talkgroup, a compatible radio ID and slot, the assignment's color code, and only one channel number fitting at that moment. A call start must follow its assignment within 8 seconds; a call end may come up to 3 minutes later. Anything else is logged and not counted.
+5. Camp seconds sets how long it waits on a quiet candidate before moving on (default 45); it stays while a call is active there. Candidates that have passed, and control/rest, are skipped. Frequencies on both sides of a wide split (for example 450 and 460 MHz) are fine, because only the camping receiver retunes.
+
+While it is camping, the second receiver is reserved: P25/DMR trunk following will not assign calls to it, and it cannot start its own discovery or following. Tuning it by hand, stopping it or closing its window stops discovery with progress kept. Evidence, pass rules, conflicts and saved labels work exactly as below.
 
 ## What an attempt means
 
