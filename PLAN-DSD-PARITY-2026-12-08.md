@@ -33,6 +33,6 @@ The user's goal: M.R.S. should do everything his old DSD+ 1.101 + FMP setup did,
 - Maps that build themselves (LCN discovery on non-RAS sites) and are kept per site with evidence and dates, so they are never lost.
 - Plain-language diagnostics: "RAS-protected site", "control moved to X today", "decode quality poor - check gain/offset".
 - Live decode-quality scoring and automatic demodulator tuning, replacing DSD+'s manual tuning runs.
-- Change detection: alert when a saved site's color code, system type, RAS state or control frequencies change. The Lima refinery site went from Con+ / CC 1 / control 452.875 + 463.4375 (2019) to Tier III with RAS / CC 0 / control 451.600 (2026), and nothing told the user.
+- Change detection: alert when a saved site's color code, system type, RAS state or control frequencies change. Example: the user's 2019 Con+ map (CC 1, control 452.875 + 463.4375) and today's Tier III RAS site (CC 0, control 451.600) share frequencies, and only a manual investigation could start to tell whether a system changed or a different system (possibly the neighboring INEOS plant) is in use. That link is still unverified.
 - Searchable call history with per-call audio; site busy-hour statistics.
 - Optional sync of aliases with the user's website/API (standalone core, optional integration).
