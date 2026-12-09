@@ -56,3 +56,6 @@ The user's goal: M.R.S. should do everything his old DSD+ 1.101 + FMP setup did,
 - Never round frequencies computed from a system's own channel plan (P25 band plans, LCN maps) or copied from a license.
 - Keep the measured value as the original frequency, and show a preview before changing anything.
 - Also plan: auto-group new Capacity Plus rest-channel sightings by color code into one "unverified" group instead of a new "Unassigned at ..." folder per sighting.
+- Measure the exact carrier center while decoding: for DMR and P25, use the known sync symbols (the midpoint between the outer deviation levels) averaged over many bursts; for analog FM, the discriminator mean. Expect tens of Hz precision, limited by receiver PPM (1 ppm = 450 Hz at 450 MHz).
+- Auto-calibrate PPM from a reference whose exact frequency is known: a decoded P25 control channel (frequency computed from its own band plan) or a licensed repeater. Store PPM per receiver serial and temperature-drift notes.
+- When saving a channel, record measured center plus uncertainty and estimated occupied bandwidth (6.25 / 12.5 / 25 kHz); snap to the band step only when the measured center is within the uncertainty of a step.
