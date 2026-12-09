@@ -151,3 +151,7 @@ Read VALIDATION-NOTE27-COMPACT-WORKSPACES.md. Aviation/Fox maps gain space; guid
 ## Claude takes over; two-receiver LCN discovery and test4 - December 8, 2026
 
 The user asked Claude to take over active M.R.S. work (Codex may still be asked to cross-check). c04ae73 adds two-receiver DMR LCN discovery: the discovery receiver stays on control and records assignments, and a camping receiver (another open receiver window) matches call starts/ends on unresolved candidates. Voice-pool dispatch and following skip a camping receiver. Portable 0.54.0-preview2-test4 built from 2e6f5ad: 2,356 self-checks and LCN/fleet/DMR-follow/UI smokes passed, and the extracted package was verified. Read CLAUDE-BUILD-HANDOFF-0.54.0-preview2-test4.md. Private, unsigned, not pushed.
+
+## LCN discovery field test - December 8, 2026
+
+The first real two-dongle test found that this Net 5 / Site 1 Tier III site sends CSBKs whose 16-bit check is not the standard DMR CRC. Standard decoding drops every grant, so discovery cannot work there yet. The camping receiver works. Details and the decoded ALOHA payloads are in `FIELD-LCN-DISCOVERY-2026-12-08.md`. Waiting on a longer busy-time I/Q recording from the user. No code changes made.

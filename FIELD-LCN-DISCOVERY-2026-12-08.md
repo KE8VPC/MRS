@@ -1,0 +1,31 @@
+# DMR LCN discovery field test - Net 5 / Site 1 - December 8, 2026
+
+Claude's findings from the user's first two-dongle test of 0.54.0-preview2-test4. Read this before changing LCN discovery or the DMR CSBK checks.
+
+## Setup used
+- Receiver A: HackRF (tried 9.6 MS/s and 2.4 MS/s). Receiver B: generic RTL2832U at 240 kS/s. One antenna, shared.
+- Site: DMR Tier III, Network 5, Site 1, color code 0. Control 451.600 MHz. Site folder candidates: 451.088, 451.263, 451.600, 451.700, 451.925, 462.100, 463.500.
+- The discovery candidate list first held a stale November 9 list (451.600, 451.925, 461.800, 461.900, 462.300). The user fixed it with Candidate frequencies.
+
+## What happened
+- The camping receiver (B) worked as designed. It moved to the next candidate about every 46 s.
+- The discovery receiver (A) never reached the Control phase. After each 5 s reacquire window it searched the other frequencies. That made A hop and left B with nothing to match.
+- Changing the sample rate made no difference, and the Decode DMR checkbox has no effect: discovery runs its own decoder on raw I/Q.
+- In the main DMR panel, A identified the site only from Short LC (`SLC_C_SYS_PARMS`, type 2 = control channel). In the decoder diagnostics (DSD output), every CSBK on both slots showed `CSBK (CRC ERR)`. The RTL (B) showed the same result.
+
+## Offline analysis of the user's I/Q recording
+Recording: 20 s, RTL, 451.600 MHz, 240 kS/s, 20 dB gain, PPM 2. Stays local; not in the repo.
+- RF quality is good. 675 BS data syncs in 20 s, one per 30 ms on both slots; 584 of them have zero sync bit errors. The carrier is about +190 Hz off. The signal used only a small part of the ADC range at 20 dB, so use about 30 dB next time.
+- Slot type: CC 0, data type 3 (CSBK). BPTC(196,96) deinterleave `info[(i*181)%196]` with the matrix starting at bit 1: 86% of Hamming(15,11) rows clean before correction.
+- After row correction, 90% of bursts are one of two identical repeating payloads:
+  - `99000900F6428700000050E7` (FID 0x00)
+  - `99100900F64285000000468C` (FID 0x10 Motorola)
+  - Both decode as C_ALOHA (CSBKO 0x19). SysIdent is the Small model with Net 5 and Site 1, matching the Short LC. The partition bits differ (11 vs 01).
+- The 16-bit check field does not match DMR CRC-CCITT (poly 0x1021, inverted, mask 0xA5A5). It does not match with any fixed mask either. The two payloads give different residuals (0x661E and 0xCEE3 after the standard inversion). A difference test over all 16-bit polynomials, reflected and not, found no consistent CRC-16 other than one chance match. So this is not a standard CRC with a vendor mask, and not a fixed XOR scramble. FID 0x10 together with Tier III suggests Motorola Capacity Max; this is unconfirmed.
+- The 20 s sample has no channel grants, only the two ALOHA messages.
+
+## Consequences
+- Standard decoders (MRS and DSD) discard every CSBK on this site, so LCN discovery can never see a grant here. It is not a dongle, gain, splitter or sample-rate problem.
+- Proposed next step, not started: a 2-3 minute I/Q recording on 451.600 at a busy time, so grants are present. Then test what the check field depends on, using more message types.
+- Alternative, not chosen yet: a mode that trusts BPTC row and column checks plus repetition instead of the CRC. This weakens the evidence rule and needs the user's decision.
+- Separate test5 gap, still valid: with a camping receiver, the discovery receiver should stay on control instead of roaming after 12 s without control data.
