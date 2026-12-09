@@ -29,3 +29,8 @@ Recording: 20 s, RTL, 451.600 MHz, 240 kS/s, 20 dB gain, PPM 2. Stays local; not
 - Proposed next step, not started: a 2-3 minute I/Q recording on 451.600 at a busy time, so grants are present. Then test what the check field depends on, using more message types.
 - Alternative, not chosen yet: a mode that trusts BPTC row and column checks plus repetition instead of the CRC. This weakens the evidence rule and needs the user's decision.
 - Separate test5 gap, still valid: with a camping receiver, the discovery receiver should stay on control instead of roaming after 12 s without control data.
+
+## Update: DSD+ identifies the check as RAS
+DSD+ 1.101 was run on discriminator audio made from the same recording. It labels nearly every CSBK `ECC/RAS` and decodes the Short LC as `SYS_Parms: SysCode=01.0000101.00001` (Small model, Net 5, Site 1). RAS is Motorola's Restricted Access System, which alters the CSBK check with a system key. That matches the analysis above: the payloads are clean, and the check field differs per message.
+
+Decision: do not try to recover or work around the RAS key. The earlier "record busy traffic and work out the check" step is withdrawn. MRS should detect this case and report it, for example "RAS-protected site; LCN discovery unavailable", rather than retrying forever. Relaxing the CRC rule for RAS sites would bypass the operator's access restriction and remove the integrity check, so it is not planned.

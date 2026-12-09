@@ -154,4 +154,4 @@ The user asked Claude to take over active M.R.S. work (Codex may still be asked 
 
 ## LCN discovery field test - December 8, 2026
 
-The first real two-dongle test found that this Net 5 / Site 1 Tier III site sends CSBKs whose 16-bit check is not the standard DMR CRC. Standard decoding drops every grant, so discovery cannot work there yet. The camping receiver works. Details and the decoded ALOHA payloads are in `FIELD-LCN-DISCOVERY-2026-12-08.md`. Waiting on a longer busy-time I/Q recording from the user. No code changes made.
+The first real two-dongle test found that this Net 5 / Site 1 Tier III site sends CSBKs whose 16-bit check is not the standard DMR CRC. Standard decoding drops every grant, so discovery cannot work there yet. The camping receiver works. Details and the decoded ALOHA payloads are in `FIELD-LCN-DISCOVERY-2026-12-08.md`. Update: DSD+ labels these CSBKs ECC/RAS (Motorola Restricted Access System). No attempt will be made to defeat RAS; the useful follow-up is a clear "RAS-protected site" message in discovery. No code changes made.
