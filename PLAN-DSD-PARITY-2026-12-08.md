@@ -1,0 +1,38 @@
+# Plan: DSD+ parity, then beyond - December 8, 2026
+
+Planning only. Nothing here is claimed or built. Wait for the user's go-ahead before any build.
+
+The user's goal: M.R.S. should do everything his old DSD+ 1.101 + FMP setup did, in one program, and do it better. DSD+ was a research reference only. Do not import or ship the user's DSD+ files; they are library data and stay local.
+
+## What the old DSD+ setup did (from the user's video screenshot of the Lima refinery Con+ site)
+- Two FMP receivers: one fed the control decoder (`-rc`), one fed the voice decoder (`-rv`), linked by TCP.
+- Channel activity grid: channel, frequency, priority, target, target alias, source, source alias. The control channel was marked; two grids showed the site's two alternating control channels.
+- Event log: group calls with talkgroup, radio ID, slot, duration. Radio and group databases grew automatically (thousands of records).
+- Status line: protocol, network-site, color code, site name.
+- Voice decoder logged each call (site, LCN, frequency, call type, talkgroup, radio ID) and retuned automatically.
+- Other DSD+ features: lockouts, hold on call, priority override, per-call wav/mp3, LRRP positions, encrypted-voice mute, decoder fine-tuning runs (`-dr/-dh/-ds/-dd`) scored against a recording, NXDN voice, dPMR, X2-TDMA, ProVoice, D-Star.
+
+## Where M.R.S. stands (keyword search of src on Dec 8; verify before planning work)
+- Has: native SDR receivers, multi-receiver control/voice roles, P25 Phase 1 and DMR (Tier III, Connect Plus, Capacity Plus) decode and following, talkgroups and priorities, encryption handling, P25 neighbors, I/Q recording and replay.
+- Partial: NXDN (control identities, no voice found); LCN discovery (needs the Dec 8 fixes); Short LC control vs traffic (C/P_SYS_Parms not distinguished).
+- Not found: radio ID aliases database, lockouts and hold-on-call, per-call audio files, LRRP, DSD+ file import, dPMR, X2-TDMA, ProVoice, D-Star voice.
+
+## Parity items (suggested order)
+1. DMR fixes from the Dec 8 field test: RAS-protected site message; C vs P Short LC so the live control channel is known; alternating control channels; keep the discovery receiver on control while another receiver camps.
+2. Site activity grid and event log, per site, with control marked.
+3. Automatic radio and talkgroup databases with aliases.
+4. Lockouts, hold on call, priority override.
+5. Per-call recordings with site/LCN/frequency/talkgroup/radio in the name, playable from the event log.
+6. LRRP positions on the existing map.
+7. Optional DSD+ importer (.networks, .sites, .frequencies, .groups, .radios) for users migrating.
+8. Rarer protocols last.
+
+## Beyond parity (where M.R.S. should be better)
+- One window, no FMP, TCP links or virtual audio cables.
+- Whole-site capture: watch every site channel at once (activity map / parallel-channel mode), no scan delay.
+- Maps that build themselves (LCN discovery on non-RAS sites) and are kept per site with evidence and dates, so they are never lost.
+- Plain-language diagnostics: "RAS-protected site", "control moved to X today", "decode quality poor - check gain/offset".
+- Live decode-quality scoring and automatic demodulator tuning, replacing DSD+'s manual tuning runs.
+- Change detection: alert when a saved site's color code, system type, RAS state or control frequencies change. The Lima refinery site went from Con+ / CC 1 / control 452.875 + 463.4375 (2019) to Tier III with RAS / CC 0 / control 451.600 (2026), and nothing told the user.
+- Searchable call history with per-call audio; site busy-hour statistics.
+- Optional sync of aliases with the user's website/API (standalone core, optional integration).

@@ -34,3 +34,9 @@ Recording: 20 s, RTL, 451.600 MHz, 240 kS/s, 20 dB gain, PPM 2. Stays local; not
 DSD+ 1.101 was run on discriminator audio made from the same recording. It labels nearly every CSBK `ECC/RAS` and decodes the Short LC as `SYS_Parms: SysCode=01.0000101.00001` (Small model, Net 5, Site 1). RAS is Motorola's Restricted Access System, which alters the CSBK check with a system key. That matches the analysis above: the payloads are clean, and the check field differs per message.
 
 Decision: do not try to recover or work around the RAS key. The earlier "record busy traffic and work out the check" step is withdrawn. MRS should detect this case and report it, for example "RAS-protected site; LCN discovery unavailable", rather than retrying forever. Relaxing the CRC rule for RAS sites would bypass the operator's access restriction and remove the integrity check, so it is not planned.
+
+## Update: alternating control and history
+- The user remembers this system using two control channels that traded off every other day. His 2019 DSD+ screenshot of the Con+ predecessor shows control on two different channels. Discovery must not assume one fixed control frequency.
+- Short LC opcode 2 (C_SYS_Parms) marks a control channel and opcode 3 (P_SYS_Parms) a traffic channel. These are not RAS-protected. M.R.S. currently labels both alike (`DmrShortControl.Parse`); splitting them lets M.R.S. find the live control channel on RAS sites.
+- Same operator's 2019 Connect Plus site (CC 1, control 452.875 / 463.4375) shares 451.600 and 451.700 with today's site. The system was likely rebuilt; the 2019 LCN map is history only.
+- Broader plan: `PLAN-DSD-PARITY-2026-12-08.md`.
