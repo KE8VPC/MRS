@@ -155,3 +155,6 @@ The user asked Claude to take over active M.R.S. work (Codex may still be asked 
 ## LCN discovery field test - December 8, 2026
 
 The first real two-dongle test found that this Net 5 / Site 1 Tier III site sends CSBKs whose 16-bit check is not the standard DMR CRC. Standard decoding drops every grant, so discovery cannot work there yet. The camping receiver works. Details and the decoded ALOHA payloads are in `FIELD-LCN-DISCOVERY-2026-12-08.md`. Update: DSD+ labels these CSBKs ECC/RAS (Motorola Restricted Access System). No attempt will be made to defeat RAS; the useful follow-up is a clear "RAS-protected site" message in discovery. No code changes made.
+
+## User request for later: remember window placement (Dec 9, 2026)
+Not claimed; no build yet. The user sometimes connects a TV as a second monitor. M.R.S. should remember each receiver window's monitor, position, size and maximized/full-screen state, and restore it on reopen (full screen on the TV when the TV is connected). If that monitor is not connected at startup, open on the primary screen and never off-screen. Current code does not save window placement (only display/spectrum settings in display.json).
