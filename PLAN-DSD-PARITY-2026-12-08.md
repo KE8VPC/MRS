@@ -59,3 +59,10 @@ The user's goal: M.R.S. should do everything his old DSD+ 1.101 + FMP setup did,
 - Measure the exact carrier center while decoding: for DMR and P25, use the known sync symbols (the midpoint between the outer deviation levels) averaged over many bursts; for analog FM, the discriminator mean. Expect tens of Hz precision, limited by receiver PPM (1 ppm = 450 Hz at 450 MHz).
 - Auto-calibrate PPM from a reference whose exact frequency is known: a decoded P25 control channel (frequency computed from its own band plan) or a licensed repeater. Store PPM per receiver serial and temperature-drift notes.
 - When saving a channel, record measured center plus uncertainty and estimated occupied bandwidth (6.25 / 12.5 / 25 kHz); snap to the band step only when the measured center is within the uncertainty of a step.
+
+## Library naming: show what is known (user requirement, Dec 9)
+- Never file a channel as just "Unassigned at X / Unresolved site" or "Unidentified system" when anything is known. Name folders and entries from the best available data: protocol, system type, color code, network/site, role (control, rest, traffic), e.g. "Cap+ · CC 7 · Site 1 · Rest 452.3120" inside "Capacity Plus / CC 7 group (unverified)".
+- Group new sightings with the same system type and color code into one "(unverified)" group instead of one folder per frequency.
+- "Motorola rest signaling" sightings that also decode as Capacity Plus belong with Capacity Plus, not in a separate top-level folder.
+- Do not create empty placeholder folders.
+- Manual cleanup on Dec 9 (user's local library, backups kept) did this by hand for Capacity Plus, Unidentified system and Motorola rest signaling.
