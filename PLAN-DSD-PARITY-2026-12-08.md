@@ -50,3 +50,9 @@ The user's goal: M.R.S. should do everything his old DSD+ 1.101 + FMP setup did,
 - "Download for offline use": before going to the field, save a regional extract (for example one state or a radius) so lookups work offline later. Show its age.
 - Source options to evaluate before building: the FCC's public bulk ULS downloads (large, weekly), the ULS web search, or an optional extract served by the user's own website/API. Do not depend on any one of them.
 - License data only seeds candidates. On-air evidence decides what belongs to a site.
+
+## Library cleanup: band-aware frequency rounding (user guidance, Dec 9)
+- Measured (observed) frequencies drift by a few hundred Hz. A cleanup tool may round them, but only by band: VHF and UHF (including the 440-470 MHz business band) to the nearest 0.0005 MHz; 700/800 MHz to finer steps (0.00025 MHz). Licenses can be issued on these off-grid values, so never force a 6.25/12.5 kHz grid.
+- Never round frequencies computed from a system's own channel plan (P25 band plans, LCN maps) or copied from a license.
+- Keep the measured value as the original frequency, and show a preview before changing anything.
+- Also plan: auto-group new Capacity Plus rest-channel sightings by color code into one "unverified" group instead of a new "Unassigned at ..." folder per sighting.
