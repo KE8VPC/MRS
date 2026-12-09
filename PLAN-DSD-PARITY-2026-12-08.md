@@ -43,3 +43,10 @@ The user's goal: M.R.S. should do everything his old DSD+ 1.101 + FMP setup did,
 - Count correctly per protocol: grants carry RF channel plus slot, so 8 channel-slot pairs = 4 frequencies; the control/rest channel may or may not also carry voice depending on the system type.
 - Seed candidates from FCC license data (licensee, station class, frequency IDs) and from observed activity; split them into systems by on-air identity (color code, Short LC network/site, analog vs DMR).
 - RAS sites: grant numbers cannot be read, so completeness there comes from Short LC identity and activity only.
+
+## FCC license data: offline-first (user requirement, Dec 8)
+- Never pull FCC data automatically. Users may be in the field with no internet; every feature must work without it.
+- A separate "FCC licenses" tab or tool: the user chooses when to look up licenses (by frequency, call sign, licensee or area). Results are saved locally per site with the lookup date and shown as "licensed, unverified on air".
+- "Download for offline use": before going to the field, save a regional extract (for example one state or a radius) so lookups work offline later. Show its age.
+- Source options to evaluate before building: the FCC's public bulk ULS downloads (large, weekly), the ULS web search, or an optional extract served by the user's own website/API. Do not depend on any one of them.
+- License data only seeds candidates. On-air evidence decides what belongs to a site.
