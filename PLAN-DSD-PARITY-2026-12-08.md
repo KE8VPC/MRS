@@ -36,3 +36,10 @@ The user's goal: M.R.S. should do everything his old DSD+ 1.101 + FMP setup did,
 - Change detection: alert when a saved site's color code, system type, RAS state or control frequencies change. Example: the user's 2019 Con+ map (CC 1, control 452.875 + 463.4375) and today's Tier III RAS site (CC 0, control 451.600) share frequencies, and only a manual investigation could start to tell whether a system changed or a different system (possibly the neighboring INEOS plant) is in use. That link is still unverified.
 - Searchable call history with per-call audio; site busy-hour statistics.
 - Optional sync of aliases with the user's website/API (standalone core, optional integration).
+
+## Site inventory and completeness (user idea, Dec 8)
+- Track the set of distinct channel numbers the control channel assigns. If grants only ever reference a fixed set (for example 8 channel-slot pairs = 4 RF channels), and every number in that set is mapped to a frequency, mark the site "likely complete". Treat licensed or observed frequencies that never appear in grants as "probably another system".
+- Guardrails: completeness is a confidence level, not a fact. Require a long observation window with no new channel numbers, including busy periods, because the highest channels are often used only under load. Never delete or hide the other frequencies; reopen the site automatically if a new channel number appears.
+- Count correctly per protocol: grants carry RF channel plus slot, so 8 channel-slot pairs = 4 frequencies; the control/rest channel may or may not also carry voice depending on the system type.
+- Seed candidates from FCC license data (licensee, station class, frequency IDs) and from observed activity; split them into systems by on-air identity (color code, Short LC network/site, analog vs DMR).
+- RAS sites: grant numbers cannot be read, so completeness there comes from Short LC identity and activity only.
