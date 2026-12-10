@@ -38,6 +38,14 @@ After an identification window, terminator or timeout, return to control/rest an
 
 During a probe, control messages are missed. Missed assignments and unknown inventory are shown explicitly. Absolute-frequency/MBC messages and new vendor protocols are not added by this feature. No frequency outside the site's selected candidate list is searched.
 
+## RAS-protected sites, control holding and Capacity Plus rest (test5)
+
+- **Control/traffic Short LC.** Tier III Short LC is labeled C_SYS_Parms (control channel) or P_SYS_Parms (traffic channel). A control Short LC keeps discovery on control even when CSBKs cannot be read. Next to the raw NET/SITE values, the details also show radio-style numbering (+1), which matches DSD+ and most radio programming.
+- **RAS.** When strong control CSBKs all fail CRC while the Tier III Short LC decodes, the site uses Motorola Restricted Access System. Discovery stops with "RAS-protected site ... LCN discovery is unavailable here" instead of hopping, and the finding is kept with the site's research. M.R.S. does not try to defeat RAS. Pressing Start again re-checks the site.
+- **Rest self-ID.** On Capacity Plus, the rest repeater's channel status names its own LSN. Rest LSN N heard on frequency F counts as evidence that F is repeater ⌈N/2⌉. One visit gives Tentative. A second separate visit, or one visit plus a matched call, gives Passed. The camping receiver collects this too.
+- **Rest moves.** When voice LC or rest signaling names a rest LSN whose repeater is already mapped, discovery jumps straight there. If that repeater is not mapped yet, the event list says so.
+- **Group folders.** Discover LCN map on a folder whose entries were saved under different provisional site scopes offers to merge them into one scope. A note records the old scope, and Undo restores it. Folders with different decoded networks, sites or system types are refused.
+
 ## Saved organization
 
 Update saved labels / status defaults on. Research updates existing exact-frequency entries in the selected site scope; it does not add frequency duplicates. Custom names, notes and positions remain. Candidate labels use LCN ?n, passed labels use LCN n, and decoded/manual control/rest roles remain distinguishable. If later evidence conflicts, survey-owned passed labels are downgraded. A different manually assigned definitive LCN is protected and requires review. Save map to frequencies explicitly applies the current state if automatic library updates are off. Each metadata batch is atomic and can be undone.

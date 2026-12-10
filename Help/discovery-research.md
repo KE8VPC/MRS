@@ -22,6 +22,8 @@ Center lock stays selected through dragging, Shift+wheel, arrow panning, zoom, f
 
 Snap: 500 Hz is the new default for spectrum and waterfall clicks, giving four decimal places with the fourth digit 0/5. Saved/text-entered frequencies retain full precision. Snap off permits fine tuning; tuning-step and bandplan modes remain available. Existing off settings migrate once to the new 500 Hz policy; choosing off afterward remains saved. Channel plans requiring five/six decimals remain supported, and bandplan snapping can select their exact centers.
 
+Snap: signal center (test5) measures the carrier near a spectrum or waterfall click above 30 MHz and tunes to its center. It uses the power-weighted center of the occupied bins within ±7.5 kHz and rounds to 0.0005 MHz, or to 0.00025 MHz at 700/800 MHz. It never forces a 6.25/12.5 kHz grid. If no carrier stands 8 dB above the noise, the click itself is rounded. Saved entries are never changed. The result is only as accurate as the receiver PPM setting.
+
 ## LCN research
 
 Right-click one saved DMR site folder > Research LCN map. Commercial > Channel research shows its candidate frequencies. Check Control MHz and Start research; keep one receiver decoding control and other receivers decoding the saved voice candidates. No SDR is started, scanned or tuned automatically by this tool.
