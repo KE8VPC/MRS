@@ -66,3 +66,5 @@ The user's goal: M.R.S. should do everything his old DSD+ 1.101 + FMP setup did,
 - "Motorola rest signaling" sightings that also decode as Capacity Plus belong with Capacity Plus, not in a separate top-level folder.
 - Do not create empty placeholder folders.
 - Manual cleanup on Dec 9 (user's local library, backups kept) did this by hand for Capacity Plus, Unidentified system and Motorola rest signaling.
+- Grouped sightings must share one site scope automatically, so a group folder can go straight into LCN discovery. Today each "Unassigned at X" sighting gets its own scope and discovery refuses a folder with mixed scopes; the user's CC 7 Cap+ group needed a manual scope edit on Dec 9. Also: when discovery is started on a folder with mixed scopes, offer to merge them instead of refusing.
+- Show Tier III network/site both as raw wire values and in radio-programming style (+1), since DSD-family decoders show the +1 form (raw Net 3 / Site 11 = "Net ID 4, Site 1.12").
