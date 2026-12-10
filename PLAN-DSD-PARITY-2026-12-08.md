@@ -73,3 +73,8 @@ The user's goal: M.R.S. should do everything his old DSD+ 1.101 + FMP setup did,
 - On the user's CC 7 Cap+ site, the channel identification table recorded each frequency's own rest LSN while it was the rest channel: 452.312 = rest LSN 1, 452.412 = rest LSN 3, 463.5995 = rest LSN 5. LSNs are slots (2 per repeater), so this maps repeaters 1, 2, 3 without any voice call. The status block lists LSN 5-8 too, so a 4th repeater (LSN 7-8) exists with an unknown frequency.
 - LCN discovery should use this: when the rest channel's status on frequency F says rest LSN N, record F = repeater ceil(N/2) as evidence (strong, but confirm with a second sighting or a call to guard against adjacent-channel bleed). As the rest rotates, every repeater maps itself.
 - When the rest moves to a repeater whose frequency is unknown, report "rest moved to LSN 7 (frequency not in candidates)" instead of searching the known list forever.
+
+## Monitor a mapped system (user request, Dec 9)
+- Today: "Use passed map for following" feeds DMR trunk following, whose rules are typed text boxes (Allow / Ignore / Hold talkgroup lists) per saved system profile, with labels. Works, but not discoverable or convenient.
+- Wanted: a "Monitor system" view opened from a completed (or partly mapped) site. It lists every talkgroup seen on that system with label, call count and last heard, each with an enable/disable checkbox, priority, and hold; plus enable all / disable all and "new talkgroups default on/off". Same view shows the live channel activity grid and event log. Changes apply live and save with the system.
+- Back it with the existing TrunkFollowing Allowed/Ignored/Hold/Labels so behaviour stays the same; the checkboxes just write those sets.
