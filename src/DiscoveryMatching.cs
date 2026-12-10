@@ -33,10 +33,18 @@ public sealed partial class FrequencyLibrary
   if(old.SiteScope.Length>0&&old.SiteScope!=incoming.Scope&&!old.EvidenceStatus.StartsWith("Provisional")&&!incoming.Evidence.StartsWith("Provisional")){
    // Generic DMR can be refined to a subtype, but two complete different sites
    // are never treated as the same channel solely because they share a frequency.
-   var a=old.SiteScope.Split(':');var b=incoming.Scope.Split(':');if(incoming.Protocol!="DMR"||a.Length<4||b.Length<4||a[2]!=b[2]||a[3]!=b[3])return false;
+   var a=old.SiteScope.Split(':');var b=incoming.Scope.Split(':');if(incoming.Protocol!="DMR"||a.Length<4||b.Length<4)return false;
+   // A frequency-placeholder or color-code group is not a decoded network; the CC check above still applies.
+   if(!(DmrUnknownNetwork(a[2])||DmrUnknownNetwork(b[2]))&&(a[2]!=b[2]||a[3]!=b[3]))return false;
    bool Unknown(string v)=>v is "DMR" or "Unidentified system";if(a[1]!=b[1]&&!Unknown(a[1])&&!Unknown(b[1]))return false;
   }
   return true;
+ }
+ internal static bool DmrUnknownNetwork(string part)=>part.StartsWith("Unassigned at ",StringComparison.Ordinal)||Regex.IsMatch(part,@"^CC \d+ group \(unverified\)$");
+ // Placeholder folders left empty after entries were refiled into a color-code group are removed.
+ internal static void PruneEmptyPlaceholders(List<FrequencyItem> values)
+ {
+  for(bool removed=true;removed;){removed=false;foreach(var folder in values.Where(f=>f.IsFolder&&(f.BindingKey.StartsWith("folder:")||f.BindingKey.StartsWith("site:"))&&Regex.IsMatch(f.Name,@"^(Unassigned at [\d.]+|Unresolved site)$")).ToArray())if(!values.Any(c=>c.ParentId==folder.Id)){values.Remove(folder);removed=true;}}
  }
  internal static bool DmrProvisional(string evidence)=>evidence.StartsWith("Provisional",StringComparison.OrdinalIgnoreCase);
  private static bool DmrPendingMatches(SiteChannelData first,SiteChannelData second) =>
@@ -94,6 +102,7 @@ public sealed partial class FrequencyLibrary
    else if(scope==c.Scope&&old.SiteScope.Length>0&&old.Tags.Contains("Site channel discovery"))newer=newer with{ParentId=DiscoveryFolder(next,c)};
    if(newer!=old){next[next.FindIndex(i=>i.Id==old.Id)]=newer;updated++;}
   }
+  if(added+updated>0)PruneEmptyPlaceholders(next);
   bool pendingChanged=System.Text.Json.JsonSerializer.Serialize(pending)!=System.Text.Json.JsonSerializer.Serialize(pendingDiscoveries);if(added+updated>0||pendingChanged){var previous=pendingDiscoveries;pendingDiscoveries=pending;try{Commit(next,false);}catch{pendingDiscoveries=previous;throw;}}return(added,updated);
  }
  internal void ResolveDiscovery(string key,Guid? existing,bool separate)
