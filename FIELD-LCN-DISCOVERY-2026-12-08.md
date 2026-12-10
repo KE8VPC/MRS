@@ -51,3 +51,8 @@ Decision: do not try to recover or work around the RAS key. The earlier "record 
 - First field-verified CW station ID decode during DMR monitoring (Receiver A, 0.54.0-preview2-test4): WPAX587, 20 WPM, 1000 Hz. It is a real active FCC call sign (Radio Hospital Inc, Lima, radio dealer reselling airtime) licensed for 463.325, 463.600 and 464.450, so the decode was correct and 463.5995 is the licensed 463.600 (about 500 Hz measured offset). Repeater 4 is likely 463.325 or 464.450; unverified.
 - Second CW ID (partial "WRAW5?0?R", 451.987, CC 6) matched only WRAW500, Radio Hospital Inc (second FRN 0004166633), licensed 451.9875 and 452.300 (+4 VHF). CC 6 Cap+ is Radio Hospital, likely 2 UHF repeaters. That FRN also holds WPQD552 (452.3125, 452.4125 = CC 7 repeaters 1 and 2) and WQUT952 (10 frequencies incl. 451.650, which was already heard as DMR CC 7 and is now the top candidate for CC 7 repeater 4). Partial CW decodes plus license search work well as a research tool.
 - Library (user's local data) updated with licensed frequencies, call-sign tags, and research entries; measured values kept as originals.
+
+## Dec 10 evening: test5 field check on 451.600
+- DSD+ shows SLC_C_SYS_PARMS Net ID 6 / Site 1.2 / SYS 10A1 / CC 0 with every CSBK CRC ERR. SYS 10A1 = small model, raw net 5, raw site 1, so it is the same site, still on 451.600 (no alternation seen yet).
+- 0.54.0-preview2-test5 single-receiver discovery stopped with the RAS-protected message and no hopping; the LCN table stayed empty and progress was retained. The RAS check is field-verified.
+- Minor UI: at a narrow window width the status line wraps wider than the visible area (text cut at the right edge). Fix later.
