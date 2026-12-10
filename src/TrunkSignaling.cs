@@ -29,8 +29,8 @@ internal static class TrunkSignaling
         }
         if(fid is 0 or 0x10 && op==0x19)
         {
-            int model=Bits(p,40,2),netBits=new[]{9,7,4,2}[model];
-            return o with{SystemType="DMR Tier III",Network=Bits(p,42,netBits),Site=Bits(p,42+netBits,12-netBits),Detail=$"ALOHA · model {model} · raw system identity {Bits(p,40,14):X4} · NET/SITE are raw wire values"};
+            int model=Bits(p,40,2),netBits=new[]{9,7,4,2}[model],net=Bits(p,42,netBits),site=Bits(p,42+netBits,12-netBits);
+            return o with{SystemType="DMR Tier III",Network=net,Site=site,Detail=$"ALOHA · model {model} · raw system identity {Bits(p,40,14):X4} · raw NET {net} / SITE {site} · "+DmrShortControl.RadioStyle(net,site)};
         }
         return o;
     }
