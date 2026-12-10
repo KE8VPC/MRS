@@ -55,4 +55,3 @@ Decision: do not try to recover or work around the RAS key. The earlier "record 
 ## Dec 10 evening: test5 field check on 451.600
 - DSD+ shows SLC_C_SYS_PARMS Net ID 6 / Site 1.2 / SYS 10A1 / CC 0 with every CSBK CRC ERR. SYS 10A1 = small model, raw net 5, raw site 1, so it is the same site, still on 451.600 (no alternation seen yet).
 - 0.54.0-preview2-test5 single-receiver discovery stopped with the RAS-protected message and no hopping; the LCN table stayed empty and progress was retained. The RAS check is field-verified.
-- Minor UI: at a narrow window width the status line wraps wider than the visible area (text cut at the right edge). Fix later.
