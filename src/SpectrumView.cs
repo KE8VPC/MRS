@@ -198,7 +198,7 @@ public sealed class SpectrumView : FrameworkElement
         var nearest = markers.Where(m => InView(m.FrequencyHz)).MinBy(m => Math.Abs(m.FrequencyHz - hz));
         if (nearest != null && Math.Abs(nearest.FrequencyHz - hz) / Span * (ActualWidth - 72) <= 6) MarkerSelected?.Invoke(nearest.Id);
     }
-    internal long SnapFrequency(double hz){double tolerance=Span*8/Math.Max(1,ActualWidth-72);var channels=FilePlans?.Visible(hz-tolerance,hz+tolerance,settings).Where(m=>m.Low==m.High&&!m.Uplink&&!m.Grid).Select(m=>m.Low)??UsBandPlan.Channels.Select(c=>c.Frequency);return TuneSnap.Apply(hz,settings.SnapMode,settings.SnapStepHz,channels,tolerance);}
+    internal long SnapFrequency(double hz){if(settings.SnapMode==4&&current is {} bins&&TuneSnap.SignalCenter(bins,captureStart,captureSpan,hz) is double center)return TuneSnap.RoundBandAware(center);double tolerance=Span*8/Math.Max(1,ActualWidth-72);var channels=FilePlans?.Visible(hz-tolerance,hz+tolerance,settings).Where(m=>m.Low==m.High&&!m.Uplink&&!m.Grid).Select(m=>m.Low)??UsBandPlan.Channels.Select(c=>c.Frequency);return TuneSnap.Apply(hz,settings.SnapMode,settings.SnapStepHz,channels,tolerance);}
     private void CenterZoom(double factor) { var view = View.ZoomAt(settings.Zoom * factor, .5); Configure(settings with { Zoom = view.Zoom, Pan = view.Pan }); }
     internal void SetPointer(Point? position)
     {
