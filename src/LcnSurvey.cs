@@ -20,6 +20,8 @@ internal sealed class SurveyDocument
  public Dictionary<string,string> Calls{get;set;}=[];public Dictionary<int,int> NextCandidate{get;set;}=[];
  public List<SurveyEvidence> Evidence{get;set;}=[];public List<int> Observed{get;set;}=[];public Dictionary<long,string> Roles{get;set;}=[];
  public Dictionary<string,long> Rejected{get;set;}=[];
+ // Set when control CSBKs fail CRC while the Tier III Short LC decodes (Motorola RAS). Grants cannot be read; this is never worked around.
+ public string Access{get;set;}="";
 }
 
 // UI-thread state machine. A tune request is never considered applied until the receiver acknowledges it.
@@ -29,6 +31,11 @@ internal sealed class LcnSurvey
  internal long AppliedHz{get;private set;}internal string Phase{get;private set;}="Stopped";internal string Message{get;private set;}="Select a saved DMR site folder";
  internal int? PendingSlot=>pending?.Slot;internal bool Dirty{get;private set;}internal int Generation{get;private set;}internal bool IsProbe=>Phase is "Probe" or "Following";
  private SurveyGrant? pending;private CapStatusDecoder cap=new();private DateTimeOffset deadline,lastControl;private int recoveryIndex;private bool confirmedThisProbe;
+ // RAS detection counters for the current tuning (reset on every tune request).
+ private int rasFailed,rasValid,rasShortLc;internal const int RasFailures=20;
+ internal const string RasMessage="RAS-protected site: control CSBKs fail CRC while the Tier III Short LC decodes. Grants are protected (Motorola Restricted Access System), so LCN discovery is unavailable here. Progress retained.";
+ // Capacity Plus rest self-identification: the rest repeater's channel status names its own LSN.
+ private DateTimeOffset restEpisodeAt,campEpisodeAt,lastRestMove=DateTimeOffset.MinValue;private readonly Dictionary<int,DateTimeOffset> restUnknownLogged=[];
  internal readonly Queue<string> Events=[];
  internal static string Role(DmrObservation f)
  {
@@ -36,6 +43,8 @@ internal sealed class LcnSurvey
   if(f.SystemType=="Connect Plus"&&f.Detail=="Control-channel identity")return "Control — decoded";
   if(f.SystemType=="Connect Plus"&&f.Detail=="Traffic-channel identity")return "Voice — observed";
   if(f.SystemType=="DMR Tier III"&&f.DataType==3&&(f.GrantChannel.HasValue||f.Detail.StartsWith("ALOHA")))return "Control — decoded";
+  if(f.SystemType=="DMR Tier III"&&f.DataType==-2&&f.Detail.StartsWith(DmrShortControl.ControlParms))return "Control — Short LC";
+  if(f.SystemType=="DMR Tier III"&&f.DataType==-2&&f.Detail.StartsWith(DmrShortControl.TrafficParms))return "Traffic — Short LC";
   if(f.SystemType=="Capacity Plus"&&f.DataType==3&&f.Detail.StartsWith("Capacity Plus channel status"))return "Rest — last observed";
   return "";
  }
@@ -45,10 +54,10 @@ internal sealed class LcnSurvey
   var list=frequencies.Distinct().Order().ToArray();if(string.IsNullOrWhiteSpace(scope)||scope.Length>1000||control<=0||control>6000000000||list.Length is 0 or >512||!list.Contains(control)||list.Any(h=>h<=0||h>6000000000))throw new IOException("Choose one site, with its control/rest frequency included in the saved candidate list (maximum 512).");
   Data=new(){Scope=scope,ControlHz=control,Frequencies=list,Required=Math.Clamp(required,1,20)};Dirty=true;Stop("Site selected");
  }
- internal void Start(DateTimeOffset now,bool camp=false){Dirty=true;if(Data.Frequencies.Length==0)throw new IOException("Select a site first.");Running=true;this.camp=camp;campGrants.Clear();campCurrent=0;campIndex=-1;CampAppliedHz=0;CampUnmatched=0;campCheckAt=default;campActivity=DateTimeOffset.MinValue;pending=null;cap=new();lastControl=now;Request(Data.ControlHz,"Returning",now);Log(now,"Returning to selected control/rest; waiting for validated signaling");}
+ internal void Start(DateTimeOffset now,bool camp=false){Dirty=true;if(Data.Access.Length>0){Log(now,"Previously flagged: "+Data.Access+" Trying again.");Data.Access="";}if(Data.Frequencies.Length==0)throw new IOException("Select a site first.");Running=true;this.camp=camp;campGrants.Clear();campCurrent=0;campIndex=-1;CampAppliedHz=0;CampUnmatched=0;campCheckAt=default;campActivity=DateTimeOffset.MinValue;pending=null;cap=new();lastControl=now;Request(Data.ControlHz,"Returning",now);Log(now,"Returning to selected control/rest; waiting for validated signaling");}
  internal void Stop(string reason="Stopped; progress retained"){Running=false;camp=false;CampAppliedHz=0;campCurrent=0;Generation++;AppliedHz=0;DesiredHz=0;pending=null;Phase="Stopped";Message=reason;}
- private void Request(long hz,string phase,DateTimeOffset now){DesiredHz=hz;AppliedHz=0;Phase=phase;Generation++;deadline=now.AddSeconds(6);cap=new();}
- internal void Applied(long hz,DateTimeOffset now){if(!Running||hz!=DesiredHz)return;AppliedHz=hz;if(Phase=="Tuning probe"){Phase="Probe";deadline=now.AddSeconds(Data.DwellSeconds);confirmedThisProbe=false;}else {Phase="Reacquiring";deadline=now.AddSeconds(5);}Log(now,Phase+" · "+PlanCsv.MHz(hz)+" MHz");}
+ private void Request(long hz,string phase,DateTimeOffset now){DesiredHz=hz;AppliedHz=0;Phase=phase;Generation++;deadline=now.AddSeconds(6);cap=new();rasFailed=rasValid=rasShortLc=0;}
+ internal void Applied(long hz,DateTimeOffset now){if(!Running||hz!=DesiredHz)return;AppliedHz=hz;restEpisodeAt=now;if(Phase=="Tuning probe"){Phase="Probe";deadline=now.AddSeconds(Data.DwellSeconds);confirmedThisProbe=false;}else {Phase="Reacquiring";deadline=now.AddSeconds(5);}Log(now,Phase+" · "+PlanCsv.MHz(hz)+" MHz");}
  internal void Tick(DateTimeOffset now)
  {
   if(!Running)return;if(AppliedHz==0){if(now>=deadline)Stop("Tune acknowledgement timed out; progress retained");return;}
@@ -69,16 +78,20 @@ internal sealed class LcnSurvey
  }
  internal void Observe(DmrReception r)
  {
-  if(!Running||AppliedHz==0||r.Context.Replay||r.Context.FrequencyHz!=AppliedHz)return;var f=r.Fields;var now=r.Seen;if(!f.LinkValid||f.SlotCorrections>1||f.ColorCode is <0 or >15||!Compatible(f))return;
+  if(!Running||AppliedHz==0||r.Context.Replay||r.Context.FrequencyHz!=AppliedHz)return;var f=r.Fields;var now=r.Seen;
+  if(!IsProbe&&CheckRas(f,now))return;
+  if(!f.LinkValid||f.SlotCorrections>1||f.ColorCode is <0 or >15||!Compatible(f))return;
   if(IsProbe){ObserveVoice(f,now);return;}
   if(Data.ControlColorCode is int expectedCc&&f.ColorCode!=expectedCc)return;
   string role=Role(f);bool manualControl=AppliedHz==Data.ControlHz&&Phase!="Searching control/rest";
   bool grant=f.DataType==3&&f.GrantChannel.HasValue&&f.GrantSlot.HasValue;
-  if(role is "Control — decoded" or "Rest — last observed"||manualControl&&grant){
+  if(role is "Control — decoded" or "Control — Short LC" or "Rest — last observed"||manualControl&&grant){
    Data.ControlColorCode??=f.ColorCode;Data.ControlHz=AppliedHz;if(role.Length>0)Data.Roles[AppliedHz]=role;else if(!Data.Roles.ContainsKey(AppliedHz))Data.Roles[AppliedHz]="Control — user assigned; grants observed";
    if(f.SystemType is "Capacity Plus" or "Connect Plus" or "DMR Tier III")Data.Protocol=f.SystemType;
    Dirty=true;lastControl=now;Phase="Control";
   }
+  if(role=="Rest — last observed"&&f.RestChannel is int self&&self is >=1 and <=16)AddRestSighting(AppliedHz,self,f.ColorCode,restEpisodeAt,now);
+  else if(RestElsewhere(f) is int moved&&FollowRest(moved,now))return;
   if(Phase!="Control")return;
   // Maintain call identity even for passed channels and complete Cap+ busy/idle transitions.
   var assignments=new List<(int Lcn,int Slot,uint Tg,uint? Radio,bool Status)>();
@@ -90,6 +103,37 @@ internal sealed class LcnSurvey
    if(choice==null&&(!Passed(a.Lcn)||Data.Follow))choice=next;
   }
   if(choice!=null&&!camp)BeginProbe(choice,now);
+ }
+ // Strong CSBKs (slot type clean) that all fail CRC while the Tier III Short LC decodes: Motorola RAS.
+ private bool CheckRas(DmrObservation f,DateTimeOffset now)
+ {
+  if(f.DataType==3&&f.SlotCorrections<=1&&f.ColorCode is >=0 and <=15){if(f.LinkValid)rasValid++;else rasFailed++;}
+  if(f.DataType==-2&&f.LinkValid&&f.SystemType=="DMR Tier III")rasShortLc++;
+  if(rasValid>0||rasShortLc==0||rasFailed<RasFailures)return false;
+  Data.Access=$"RAS suspected at {PlanCsv.MHz(AppliedHz)} MHz ({rasFailed} CRC-failed control CSBKs, {rasShortLc} valid Short LC, no valid CSBK) {now:u}";Dirty=true;
+  Log(now,RasMessage);Stop(RasMessage);return true;
+ }
+ // Cap+ voice full LC and the rest-signaling Short LC carry the current rest LSN on non-rest repeaters.
+ private static int? RestElsewhere(DmrObservation f)=>f.RestChannel is int lsn&&lsn is >=1 and <=16&&(f.SystemType=="Capacity Plus"&&f.DataType is 1 or 2||f.SystemType=="Motorola rest signaling")?lsn:null;
+ internal static int RepeaterOf(int lsn)=>(lsn+1)/2;
+ // Best known frequency for a Cap+ repeater (LCN): passed first, then the strongest tentative row.
+ internal long RepeaterHz(int lcn)=>Rows().Where(r=>r.Lcn==lcn&&r.Hz>0&&r.Calls>0&&r.Status is "Passed" or "Tentative").OrderByDescending(r=>r.Status=="Passed").ThenByDescending(r=>r.Calls).FirstOrDefault()?.Hz??0;
+ private bool FollowRest(int lsn,DateTimeOffset now)
+ {
+  int lcn=RepeaterOf(lsn);long hz=RepeaterHz(lcn);
+  if(hz==AppliedHz)return false;
+  if(hz==0||!Data.Frequencies.Contains(hz)){if(!restUnknownLogged.TryGetValue(lsn,out var at)||(now-at).TotalSeconds>=30){restUnknownLogged[lsn]=now;Log(now,$"Rest moved to LSN {lsn} (repeater {lcn}): "+(hz==0?"not yet mapped to a candidate":"mapped outside the candidate list")+"; waiting / searching");}return false;}
+  if((now-lastRestMove).TotalSeconds<3)return false;lastRestMove=now;
+  Log(now,$"Rest moved to LSN {lsn} (repeater {lcn}); jumping to {PlanCsv.MHz(hz)} MHz");Request(hz,"Returning",now);return true;
+ }
+ private void AddRestSighting(long hz,int lsn,int cc,DateTimeOffset episode,DateTimeOffset now)
+ {
+  int lcn=RepeaterOf(lsn);long known=RepeaterHz(lcn);
+  if(known!=0&&known!=hz){if(!restUnknownLogged.TryGetValue(-lsn,out var at)||(now-at).TotalSeconds>=30){restUnknownLogged[-lsn]=now;Log(now,$"{PlanCsv.MHz(hz)} MHz reports rest LSN {lsn}, but repeater {lcn} is mapped at {PlanCsv.MHz(known)} MHz; not counted");}return;}
+  string call=$"rest:{lsn}:{episode.ToUnixTimeMilliseconds()}";if(Data.Evidence.Any(e=>e.Call==call&&e.Hz==hz))return;
+  if(Data.Evidence.Count>=20000){Stop("Research evidence limit reached; export and archive before continuing");return;}
+  Data.Evidence.Add(new(lcn,hz,(lsn-1)%2+1,0,null,cc,call,now,"Match"));if(!Data.Observed.Contains(lcn))Data.Observed.Add(lcn);Dirty=true;
+  var row=Rows().First(c=>c.Lcn==lcn&&c.Hz==hz);Log(now,$"Rest self-ID: LSN {lsn} on {PlanCsv.MHz(hz)} MHz = repeater {lcn} · {row.Status}");
  }
  private void BeginProbe(SurveyGrant grant,DateTimeOffset now)
  {
@@ -151,10 +195,11 @@ internal sealed class LcnSurvey
   if(next==campCurrent&&CampAppliedHz==next){campDeadline=now.AddSeconds(Data.CampSeconds);return next;}
   campCurrent=next;CampAppliedHz=0;campDeadline=now.AddSeconds(Data.CampSeconds+6);Log(now,"Camping receiver moving to "+PlanCsv.MHz(next)+" MHz");return next;
  }
- internal void CampApplied(long hz,DateTimeOffset now){if(!Camping||hz!=campCurrent)return;CampAppliedHz=hz;campDeadline=now.AddSeconds(Data.CampSeconds);Log(now,"Camping on "+PlanCsv.MHz(hz)+" MHz; waiting for a call to start there");}
+ internal void CampApplied(long hz,DateTimeOffset now){if(!Camping||hz!=campCurrent)return;CampAppliedHz=hz;campEpisodeAt=now;campDeadline=now.AddSeconds(Data.CampSeconds);Log(now,"Camping on "+PlanCsv.MHz(hz)+" MHz; waiting for a call to start there");}
  internal void ObserveCamp(DmrReception r)
  {
   if(!Camping||CampAppliedHz==0||r.Context.Replay||r.Context.FrequencyHz!=CampAppliedHz)return;var f=r.Fields;var now=r.Seen;long hz=CampAppliedHz;
+  if(f.LinkValid&&f.SlotCorrections<=1&&Compatible(f)&&(Data.ControlColorCode is not int ccc||ccc==f.ColorCode)&&Role(f)=="Rest — last observed"&&f.RestChannel is int self&&self is >=1 and <=16){AddRestSighting(hz,self,f.ColorCode,campEpisodeAt,now);campActivity=now;return;}
   if(!f.LinkValid||f.SlotCorrections>1||f.ColorCode is <0 or >15||f.DataType is not(1 or 2)||!f.Group||f.Destination is not uint tg||tg==0||!Compatible(f))return;
   campActivity=now;bool header=f.DataType==1;string what=header?"call start":"call end";
   var matches=campGrants.Where(g=>CampGroupMatches(g.Group,g.Status,tg)&&(g.Radio==null||f.Source is null or 0||g.Radio==f.Source)&&(f.Slot==null||f.Slot==g.Slot)&&(now-g.First).TotalSeconds>=-CampEarlySeconds&&(header?(now-g.First).TotalSeconds<=CampHeaderSeconds:(now-g.Last).TotalSeconds<=CampTerminatorSeconds)).ToArray();
@@ -176,9 +221,11 @@ internal sealed class LcnSurvey
   var rows=new List<SurveyRow>();foreach(int lcn in Data.Observed.Order()){
    var groups=Data.Evidence.Where(e=>e.Lcn==lcn).GroupBy(e=>e.Hz).ToArray();if(groups.Length==0){rows.Add(new(lcn,0,0,Data.Required,"Searching","Assignment observed; frequency unresolved"));continue;}
    foreach(var group in groups){long hz=group.Key;bool rejected=Data.Rejected.ContainsKey($"{lcn}:{hz}");int calls=group.Where(e=>e.Result=="Match").Select(e=>e.Call).Distinct().Count();
+    // Rest self-ID episodes: two separate sightings, or one plus a matched call, confirm a Cap+ repeater.
+    int rest=group.Where(e=>e.Result=="Match"&&e.Call.StartsWith("rest:")).Select(e=>e.Call).Distinct().Count(),voiceCalls=calls-rest;
     bool conflict=calls>0&&(Data.Evidence.Any(e=>e.Result=="Match"&&(e.Lcn==lcn&&e.Hz!=hz||e.Hz==hz&&e.Lcn!=lcn)&&!Data.Rejected.ContainsKey($"{e.Lcn}:{e.Hz}"))||group.Any(e=>e.Result=="Contradiction"));
-    string state=rejected?"Rejected — user review":!Data.Frequencies.Contains(hz)?"Outside candidate list":conflict?"Conflict — review":calls>=Data.Required?"Passed":calls>0?"Tentative":"Inconclusive";
-    rows.Add(new(lcn,hz,calls,Data.Required,state,$"{group.Count(e=>e.Result=="Contradiction")} contradictions; latest "+group.Max(e=>e.Seen).ToString("u")));
+    string state=rejected?"Rejected — user review":!Data.Frequencies.Contains(hz)?"Outside candidate list":conflict?"Conflict — review":calls>=Data.Required||rest>=2||rest>=1&&voiceCalls>=1?"Passed":calls>0?"Tentative":"Inconclusive";
+    rows.Add(new(lcn,hz,calls,Data.Required,state,(rest>0?$"{rest} rest self-ID; ":"")+$"{group.Count(e=>e.Result=="Contradiction")} contradictions; latest "+group.Max(e=>e.Seen).ToString("u")));
    }
   }return rows.ToArray();
  }
@@ -186,5 +233,5 @@ internal sealed class LcnSurvey
  internal void Reject(int lcn,long hz){if(Running)throw new IOException("Stop discovery before reviewing a candidate.");Data.Rejected[$"{lcn}:{hz}"]=hz;Dirty=true;}
  internal void MarkDirty()=>Dirty=true;
  internal void Save(string file){if(!Dirty)return;Directory.CreateDirectory(Path.GetDirectoryName(file)!);File.WriteAllText(file+".tmp",JsonSerializer.Serialize(Data,new JsonSerializerOptions{WriteIndented=true}));File.Move(file+".tmp",file,true);Dirty=false;}
- internal void Load(string file){if(new FileInfo(file).Length>16000000)throw new IOException("Research file exceeds limit");var d=JsonSerializer.Deserialize<SurveyDocument>(File.ReadAllText(file))??throw new IOException("Empty research file");if(d.Version!=1||d.Excluded==null||d.Excluded.Length>512||d.Frequencies==null||d.Evidence==null||d.Calls==null||d.NextCandidate==null||d.Observed==null||d.Roles==null||d.Rejected==null||d.Roles.Count>512||d.Rejected.Count>20000||d.Required is <1 or >20||d.DwellSeconds is <2 or >15||d.FollowSeconds is <5 or >60||d.CampSeconds is <10 or >600||d.Evidence.Count>20000||d.Observed.Count>4094||d.Calls.Count>8188||d.Frequencies.Length>512)throw new IOException("Invalid research data; original left unchanged");if(d.Protocol==null||d.Protocol.Length>100||d.Frequencies.Distinct().Count()!=d.Frequencies.Length||d.Observed.Distinct().Count()!=d.Observed.Count||d.Excluded.Any(h=>h<=0||h>6000000000)||d.Calls.Any(p=>p.Key.Length>40||p.Value==null||p.Value.Length>200)||d.Roles.Any(p=>p.Key<=0||p.Key>6000000000||p.Value==null||p.Value.Length>500))throw new IOException("Invalid research fields; original left unchanged");new LcnSurvey().Configure(d.Scope,d.ControlHz,d.Frequencies,d.Required);if(d.Evidence.Any(e=>e==null||e.Lcn is <1 or >4094||(e.Hz<=0||e.Hz>6000000000)||e.Slot is not(1 or 2)||e.Result is not("Match" or "Contradiction")||string.IsNullOrEmpty(e.Call)||e.Call.Length>200||e.ColorCode is <0 or >15||e.Group is 0 or >16777215)||d.Observed.Any(l=>l is <1 or >4094)||d.NextCandidate.Values.Any(i=>i<0))throw new IOException("Invalid evidence; original left unchanged");if(d.ControlColorCode is <0 or >15)throw new IOException("Invalid control color code");Data=d;Dirty=false;Stop("Saved research loaded — Resume when ready");}
+ internal void Load(string file){if(new FileInfo(file).Length>16000000)throw new IOException("Research file exceeds limit");var d=JsonSerializer.Deserialize<SurveyDocument>(File.ReadAllText(file))??throw new IOException("Empty research file");if(d.Version!=1||d.Excluded==null||d.Excluded.Length>512||d.Frequencies==null||d.Evidence==null||d.Calls==null||d.NextCandidate==null||d.Observed==null||d.Roles==null||d.Rejected==null||d.Roles.Count>512||d.Rejected.Count>20000||d.Required is <1 or >20||d.DwellSeconds is <2 or >15||d.FollowSeconds is <5 or >60||d.CampSeconds is <10 or >600||d.Evidence.Count>20000||d.Observed.Count>4094||d.Calls.Count>8188||d.Frequencies.Length>512)throw new IOException("Invalid research data; original left unchanged");if(d.Protocol==null||d.Protocol.Length>100||d.Frequencies.Distinct().Count()!=d.Frequencies.Length||d.Observed.Distinct().Count()!=d.Observed.Count||d.Excluded.Any(h=>h<=0||h>6000000000)||d.Calls.Any(p=>p.Key.Length>40||p.Value==null||p.Value.Length>200)||d.Roles.Any(p=>p.Key<=0||p.Key>6000000000||p.Value==null||p.Value.Length>500))throw new IOException("Invalid research fields; original left unchanged");new LcnSurvey().Configure(d.Scope,d.ControlHz,d.Frequencies,d.Required);if(d.Evidence.Any(e=>e==null||e.Lcn is <1 or >4094||(e.Hz<=0||e.Hz>6000000000)||e.Slot is not(1 or 2)||e.Result is not("Match" or "Contradiction")||string.IsNullOrEmpty(e.Call)||e.Call.Length>200||e.ColorCode is <0 or >15||e.Group>16777215||e.Group==0&&!e.Call.StartsWith("rest:"))||d.Observed.Any(l=>l is <1 or >4094)||d.NextCandidate.Values.Any(i=>i<0))throw new IOException("Invalid evidence; original left unchanged");if(d.ControlColorCode is <0 or >15)throw new IOException("Invalid control color code");d.Access??="";if(d.Access.Length>500)throw new IOException("Invalid access note");Data=d;Dirty=false;Stop("Saved research loaded — Resume when ready");}
 }
