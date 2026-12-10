@@ -44,4 +44,43 @@ internal static class Test5Tests
   check(loaded.Passed(1)&&loaded.Passed(3)&&loaded.Data.Evidence.Any(e=>e.Group==0&&e.Call.StartsWith("rest:")),"Rest self-ID evidence survives save and reload");
   try{Directory.Delete(root,true);}catch{}
  }
+ // Group-folder scope merge and DMR library filing by color-code group.
+ internal static void RunFiling(Action<bool,string> check)
+ {
+  var now=DateTimeOffset.UtcNow;
+  const string group="DMR:Capacity Plus:CC 7 group (unverified):Site 1",loose="DMR:Capacity Plus:Unassigned at 452.312500:Unresolved site";
+  var merge=FrequencyLibrary.DmrMergeScope([loose,group,group]);check(merge.Problem==null&&merge.Target==group,"A group folder with mixed provisional scopes merges into its most complete scope");
+  check(FrequencyLibrary.DmrMergeScope(["DMR:DMR Tier III:Network 5:Site 1","DMR:DMR Tier III:Network 3:Site 11"]).Problem!=null,"Different decoded networks or sites are never merged");
+  check(FrequencyLibrary.DmrMergeScope(["DMR:Capacity Plus:CC 1 group (unverified):Unresolved site","DMR:Connect Plus:Network 9:Site 1"]).Problem!=null,"Different decoded DMR system types are never merged");
+  string root=Path.Combine(Path.GetTempPath(),"mrs-test5-filing-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);
+  var db=new FrequencyLibrary(Path.Combine(root,"frequencies.json"));var a=new FrequencyItem{Name="Repeater 1",FrequencyHz=452312500,Protocols="DMR",SiteScope=loose,Notes="mine"};var b=new FrequencyItem{Name="Repeater 3",FrequencyHz=463600000,Protocols="DMR",SiteScope=group};db.Upsert(a);db.Upsert(b);
+  check(db.MergeDmrScopes([a.Id,b.Id],group)&&db.Items.Where(i=>!i.IsFolder).All(i=>i.SiteScope==group)&&db.Items.Single(i=>i.Id==a.Id) is {Name:"Repeater 1"} kept&&kept.Notes.StartsWith("mine")&&kept.Notes.Contains(loose),"Merging changes only the site scope and records the previous scope in notes");
+  db.Undo();check(db.Items.Single(i=>i.Id==a.Id).SiteScope==loose,"One Undo restores the merged scopes");
+  DmrObservation Status(int cc){var p=new byte[12];p[0]=0xBE;p[1]=0x10;p[2]=0xC5;int crc=TrunkSignaling.Crc16(p.AsSpan(0,10))^0xA5A5;p[10]=(byte)(crc>>8);p[11]=(byte)crc;return TrunkSignaling.Enrich(new(cc,3,1,null,null,false,false,"",""),p);}
+  DmrReception R(DmrObservation f,long hz)=>new(f,new("synthetic","Synthetic test5",false,hz),now);
+  var sighting=SiteChannelData.FromDmr(R(Status(6),463600000))!;
+  check(sighting.Scope=="DMR:Capacity Plus:CC 6 group (unverified):Unresolved site"&&sighting.Folders.SequenceEqual(["DMR","Capacity Plus","CC 6 group (unverified)"]),"A Cap+ sighting without a decoded network files under a color-code group folder with no empty site placeholder");
+  var rest=new DmrObservation(6,-2,1,null,null,false,true,"",""){SystemType="Motorola rest signaling",RestChannel=3,Detail="Cap+ compatible short LC"};var restSighting=SiteChannelData.FromDmr(R(rest,452412500))!;
+  check(restSighting.Scope.StartsWith("DMR:Capacity Plus:CC 6 group")&&restSighting.Identifiers.Contains("Motorola rest signaling"),"Motorola rest signaling sightings file with Capacity Plus and keep the evidence text");
+  var lib=new FrequencyLibrary(Path.Combine(root,"filing.json"));
+  var old=new SiteChannelData("DMR",["DMR","Capacity Plus","Unassigned at 463.600000","Unresolved site"],"DMR:Capacity Plus:Unassigned at 463.600000:Unresolved site",463600000,"","Rest — last observed","Capacity Plus; Network ; Site ; CC 6",Evidence:"Provisional identity");lib.SaveSiteChannels([old]);
+  check(lib.Items.Any(i=>i.IsFolder&&i.Name.StartsWith("Unassigned at")),"Fixture starts with an older per-frequency placeholder folder");
+  lib.SaveSiteChannels([sighting,restSighting]);var channels=lib.Items.Where(i=>!i.IsFolder).ToArray();var groupFolder=lib.Items.Single(i=>i.IsFolder&&i.Name=="CC 6 group (unverified)");
+  check(channels.Length==2&&channels.All(c=>c.ParentId==groupFolder.Id&&c.SiteScope.Contains("CC 6 group")),"A new decode refiles the older entry in place (no duplicate) and same-CC sightings share one group folder");
+  check(!lib.Items.Any(i=>i.IsFolder&&(i.Name.StartsWith("Unassigned at")||i.Name=="Unresolved site")),"Placeholder folders left empty by refiling are removed");
+  var other=SiteChannelData.FromDmr(R(Status(7),461950000))!;lib.SaveSiteChannels([other]);check(lib.Items.Single(i=>i.FrequencyHz==461950000).SiteScope.Contains("CC 7 group")&&lib.Items.Count(i=>i.IsFolder&&i.Name.EndsWith("group (unverified)"))==2,"A different color code gets its own group");
+  try{Directory.Delete(root,true);}catch{}
+ }
+ // Spectrum click: measured carrier center with band-aware rounding.
+ internal static void RunCenter(Action<bool,string> check)
+ {
+  check(TuneSnap.RoundBandAware(462012340)==462012500&&TuneSnap.RoundBandAware(851012340)==851012250&&TuneSnap.RoundBandAware(155160200)==155160000,"Band-aware rounding: 0.0005 MHz on VHF/UHF, 0.00025 MHz at 700/800 MHz; no channel grid is forced");
+  const int n=8192;const double start=460800000,span=2400000,carrier=462012300;var rng=new Random(5);var bins=new float[n];double width=span/n;
+  for(int i=0;i<n;i++){double hz=start+(i+.5)*width;bins[i]=(float)(-100+rng.NextDouble()*3+(Math.Abs(hz-carrier)<=4000?40:0));}
+  var center=TuneSnap.SignalCenter(bins,start,span,462016000);
+  check(center is double c&&Math.Abs(c-carrier)<=width&&TuneSnap.RoundBandAware(c)==462012500,"A click 3.7 kHz off a carrier tunes to its measured center, rounded to 0.0005 MHz");
+  check(TuneSnap.SignalCenter(bins,start,span,461500000)==null,"With no carrier near the click, normal snapping is used");
+  check(TuneSnap.SignalCenter(bins,14000000,span,14100000)==null&&TuneSnap.Apply(462016123,4,500,[],0)==462016000,"Below 30 MHz (SSB/FT8) the center measurement is skipped; mode 4 falls back to band-aware rounding of the click");
+  check(new DisplaySettings{SnapMode=4}.Normalize().SnapMode==4,"Signal-center snap mode is kept in saved display settings");
+ }
 }
