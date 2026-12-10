@@ -158,3 +158,6 @@ The first real two-dongle test found that this Net 5 / Site 1 Tier III site send
 
 ## User request for later: remember window placement (Dec 9, 2026)
 Not claimed; no build yet. The user sometimes connects a TV as a second monitor. M.R.S. should remember each receiver window's monitor, position, size and maximized/full-screen state, and restore it on reopen (full screen on the TV when the TV is connected). If that monitor is not connected at startup, open on the primary screen and never off-screen. Current code does not save window placement (only display/spectrum settings in display.json).
+
+## User request for later: wider / custom receive filter widths (Dec 10, 2026)
+Not claimed; no build yet. The user wants more filter width choices across all modes. Today ChannelSettings.Widths allows USB/LSB 1.8-6 kHz, CW 0.25-1.5 kHz, AM 4-30 kHz, NFM 6-50 kHz, WFM 150-200 kHz. Note for FT8/FT4: the decoders run on 12 kHz audio, so a USB filter wider than about 6 kHz cannot add FT8 decodes; check that FT8 uses the 6 kHz (or 5 kHz) setting by default. Proposed: extra presets per mode plus a validated custom width, capped by sample rate and decoder audio rate, with a hint when a width cannot help the active decoder.
