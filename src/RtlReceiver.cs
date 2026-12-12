@@ -140,7 +140,7 @@ internal sealed class RtlReceiver : IDisposable
     {
         var start = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true };
         foreach (string argument in arguments) start.ArgumentList.Add(argument);
-        return Process.Start(start) ?? throw new IOException("Cannot start the receiver worker.");
+        return OwnedProcesses.Attach(Process.Start(start) ?? throw new IOException("Cannot start the receiver worker."));
     }
     internal static Task<List<RtlNative.Device>> Enumerate() => EnumerateBackend("RTL");
     internal static async Task<List<RtlNative.Device>> EnumerateBackend(string backend)

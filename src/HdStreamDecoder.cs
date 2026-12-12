@@ -13,7 +13,7 @@ internal static class HdStreamDecoder
         var info=new ProcessStartInfo(executable){UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,WorkingDirectory=Path.GetDirectoryName(executable)!};
         foreach(string arg in new[]{"-r","-","-o","-","-t","raw","-l","2",program.ToString()})info.ArgumentList.Add(arg);
         using var process=new Process{StartInfo=info};
-        process.Start();
+        process.Start();OwnedProcesses.Attach(process);
         void Kill(){try{if(!process.HasExited)process.Kill(true);}catch(InvalidOperationException){}}
         using var registration=token.Register(Kill);
         async Task ReadLog(){while(await process.StandardError.ReadLineAsync(token) is {} line)report(line);}

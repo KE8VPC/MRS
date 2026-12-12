@@ -20,7 +20,7 @@ internal static class TvRuntime
     }
     internal static async Task<string> Run(ProcessStartInfo info, CancellationToken cancel, Action<string>? progress=null)
     {
-        using var process=new Process{StartInfo=info};process.Start();
+        using var process=new Process{StartInfo=info};process.Start();OwnedProcesses.Attach(process);
         void Kill(){try{if(!process.HasExited)process.Kill(true);}catch(InvalidOperationException){}}
         using var registration=cancel.Register(Kill);
         var stdout=process.StandardOutput.ReadToEndAsync();var stderr=process.StandardError.ReadToEndAsync();

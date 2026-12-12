@@ -42,7 +42,7 @@ internal static class TvDecoder
         using var lifetime=CancellationTokenSource.CreateLinkedTokenSource(cancel);var token=lifetime.Token;
         var info=TvRuntime.Command(TvRuntime.Python,Path.Combine(TvRuntime.Assets,"atsc_worker.py"),"--rate",capture.Rate.ToString(System.Globalization.CultureInfo.InvariantCulture),"--offset",(capture.Station-capture.Center).ToString(System.Globalization.CultureInfo.InvariantCulture),"--output",output,"--udp-port",udpPort.ToString(System.Globalization.CultureInfo.InvariantCulture));
         info.RedirectStandardInput=true;
-        using var process=new Process{StartInfo=info};process.Start();
+        using var process=new Process{StartInfo=info};process.Start();OwnedProcesses.Attach(process);
         void Kill(){try{if(!process.HasExited)process.Kill(true);}catch(InvalidOperationException){}}
         using var registration=token.Register(Kill);
         var ready=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

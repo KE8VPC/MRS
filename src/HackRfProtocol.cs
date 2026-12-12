@@ -47,7 +47,8 @@ internal static class HackRfProtocol
         internal volatile bool Stopped;
         internal Commands(bool readConsole = true)
         {
-            if (readConsole) _ = Task.Run(() => { try { string? line; while ((line = Console.ReadLine()) != null) Accept(line); } catch (IOException) { } });
+            // Audit A1-1: end of input means M.R.S. is gone (or closed the pipe); stop streaming instead of running on.
+            if (readConsole) _ = Task.Run(() => { try { string? line; while ((line = Console.ReadLine()) != null) Accept(line); } catch (IOException) { } finally { Stopped = true; } });
         }
         internal void Accept(string line)
         {

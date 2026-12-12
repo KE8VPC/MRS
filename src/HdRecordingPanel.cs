@@ -133,7 +133,7 @@ public sealed class HdRecordingPanel : UserControl
             foreach(string arg in new[]{"-r",raw,"-o",partial,"-l","2",selected.ToString()})info.ArgumentList.Add(arg);
             using var process=new Process{StartInfo=info};
             process.ErrorDataReceived+=(_,e)=>{if(e.Data!=null)Report(e.Data);};process.OutputDataReceived+=(_,e)=>{if(e.Data!=null)Report(e.Data);};
-            process.Start();process.BeginErrorReadLine();process.BeginOutputReadLine();
+            process.Start();OwnedProcesses.Attach(process);process.BeginErrorReadLine();process.BeginOutputReadLine();
             using var registration=token.Register(()=>{try{if(!process.HasExited)process.Kill(true);}catch(InvalidOperationException){}});
             await process.WaitForExitAsync();token.ThrowIfCancellationRequested();
             if(process.ExitCode!=0)throw new IOException($"HD decoder exited with code {process.ExitCode}; see details below.");

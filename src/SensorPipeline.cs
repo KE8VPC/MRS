@@ -37,7 +37,7 @@ internal sealed class SensorPipeline:IDisposable
         var ct=s.Cancel.Token;var jobs=new List<Task>();Process? bridge=null,decoder=null;
         try{var plan=Plan(s.First.Rate,s.Profile);bridge=Worker("mrs-iq-channel.exe",[s.First.Rate.ToString(),plan.Factor.ToString(),((s.Context.FrequencyHz??s.First.Frequency)-s.First.Frequency).ToString(),s.First.Format==IqSampleFormat.Signed8?"1":"0",s.Profile==2?"6250":"0"]);
             if(s.Profile!=2){var args=new List<string>{"-c","0","-r","cu8:-","-s",plan.Rate.ToString(CultureInfo.InvariantCulture),"-f",s.Context.FrequencyHz!.Value.ToString(CultureInfo.InvariantCulture),"-F","json","-M","protocol","-M","time:rel","-M","level"};if(s.Profile==1)foreach(int id in MeterProtocols){args.Add("-R");args.Add(id.ToString());}decoder=Worker("rtl_433.exe",args);}
-            ct.ThrowIfCancellationRequested();bridge.Start();decoder?.Start();using var kill=ct.Register(()=>{foreach(var p in new[]{bridge,decoder})try{p?.Kill(true);}catch{}});
+            ct.ThrowIfCancellationRequested();bridge.Start();OwnedProcesses.Attach(bridge);if(decoder!=null){decoder.Start();OwnedProcesses.Attach(decoder);}using var kill=ct.Register(()=>{foreach(var p in new[]{bridge,decoder})try{p?.Kill(true);}catch{}});
             lock(gate)if(active==s)state=$"Receiving {(s.Profile==1?"meters":s.Profile==2?"burst inspection":"sensors")} · {plan.Rate:N0} samples/s · {(s.Context.Replay?"replay":"live")}";
             var inspector=new BurstInspector(plan.Rate,s.Margin,s.Profile==2);inspector.Burst+=b=>{lock(gate)if(active==s&&!ct.IsCancellationRequested){if(pulse.Count>=64){pulse.Dequeue();dropped++;}pulse.Enqueue((b,s.Context));bursts++;}};
             jobs.Add(Lines(bridge.StandardError,l=>Diagnostic(s,l),ct));

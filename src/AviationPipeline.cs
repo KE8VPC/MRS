@@ -63,7 +63,7 @@ internal sealed class AviationPipeline : IDisposable
             string exe=Path.Combine(AppContext.BaseDirectory,"Decoders","Aviation","mrs-aviation.exe");
             process.StartInfo=new(exe){UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,WorkingDirectory=Path.GetDirectoryName(exe)!};
             foreach(var arg in new[]{s.Mode,s.First.Rate.ToString(CultureInfo.InvariantCulture),(s.Target-s.First.Frequency).ToString(CultureInfo.InvariantCulture),s.Target.ToString(CultureInfo.InvariantCulture),s.First.Format==IqSampleFormat.Signed8?"s8":"u8"})process.StartInfo.ArgumentList.Add(arg);
-            ct.ThrowIfCancellationRequested();process.Start();
+            ct.ThrowIfCancellationRequested();process.Start();OwnedProcesses.Attach(process);
             using var kill=ct.Register(()=>{try{process.Kill(true);}catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}});
             lock(gate)if(active==s)status=$"{s.Mode} searching / receiving at {s.Target/1e6:F6} MHz";
             string workerError="";

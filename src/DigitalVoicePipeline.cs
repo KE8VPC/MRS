@@ -96,7 +96,7 @@ internal sealed class DigitalVoicePipeline : IDisposable
 
             if(s.Invert)process.StartInfo.ArgumentList.Add(s.Mode==1?"-xd":"-xn");
 
-            if(!process.Start())throw new IOException("Could not start digital decoder");
+            if(!process.Start())throw new IOException("Could not start digital decoder");OwnedProcesses.Attach(process);
 
             using var registration=ct.Register(()=>{try{if(!process.HasExited)process.Kill(true);}catch{}});
 

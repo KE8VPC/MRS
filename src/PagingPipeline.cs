@@ -63,7 +63,7 @@ internal sealed class PagingPipeline : IDisposable
             if(!File.Exists(exe))throw new FileNotFoundException("Paging worker missing; extract the whole release ZIP",exe);
             process.StartInfo=new ProcessStartInfo(exe){UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,WorkingDirectory=Path.GetDirectoryName(exe)!};
             foreach(string arg in new[]{"--json","-q","-v","0","-c","-a","POCSAG512","-a","POCSAG1200","-a","POCSAG2400","-a","FLEX_NEXT","-t","raw","-"})process.StartInfo.ArgumentList.Add(arg);
-            ct.ThrowIfCancellationRequested();process.Start();
+            ct.ThrowIfCancellationRequested();process.Start();OwnedProcesses.Attach(process);
             using var kill=ct.Register(()=>{try{process.Kill(true);}catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}});
             lock(gate)if(active==session)state="Searching / receiving · POCSAG 512/1200/2400 + FLEX";
             output=Task.Run(async()=>
