@@ -162,3 +162,13 @@ Each Codex finding was re-traced in source at 387d04d. No code was changed.
 **Disagreements: none of substance.** Codex's cautions on H1 are accepted: no blanket "mark handled and continue", no forced saves of fallback stores, and continue only where a known recovery path exists. So are its cautions on M4 (Channel research removal is a product choice, not dead code) and the scoped negative result for threading.
 
 **Combined first batch (proposed):** C3, C1, C2 (data and startup safety), then H1 diagnostics with safe shutdown, A1-1 worker containment, C5 and C4, then C6 with the test data root. The ownership service (H2) follows as its own step.
+
+# Fix status (December 12, 2026; source only, not yet packaged)
+| Item | Commit(s) | Status |
+| --- | --- | --- |
+| C2 damaged settings/spectrum layout kept | 7dadddc | Done; `.damaged-<time>` copy and a logged note |
+| C3 remote-control.json validation | 9f0cb3d | Done; null token/bad port safe, unreadable file kept, remote stays off, atomic save |
+| C1 IDs edit limits, no silent drop; C5 preview temp cleanup | 01e5b31 | Done; editor limits, over-long rows load with a warning, unusable rows quarantined |
+| H1 crash diagnostics | (this batch) | Done. `CrashGuard`: crash-<time>.log (newest 20). UI-thread errors: the user chooses a normal close (usual saves) or keep running; a startup failure explains itself and exits. Background-thread crash: log plus IDs save (refused if the IDs list did not load cleanly). Unobserved task errors are logged, not fatal. Dialogs only on normal launches. |
+| A1-1 helper containment | (this batch) | Done. `OwnedProcesses`: kill-on-close Job Object, attached at every owned start site (SDR workers, voice, aviation, paging, radio data, sensor, mesh, HD, TV decoder and runtime, FT8 encoder, digital TX worker). User-facing launches (links, folders, TV player) are excluded. The HackRF RX worker also stops on stdin EOF. |
+| Next | | C4 CSV capacity preflight; C6 test data root for the IDs UI; A3-2 isolate receiver event handlers; then H2 ownership service. Note: an existing `ReceiverOwnership` class (ReceiverWorkspaces.cs) already arbitrates SDR devices across windows; build H2 on it. |
