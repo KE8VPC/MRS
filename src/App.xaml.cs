@@ -7,6 +7,7 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        CrashGuard.Install(this);
         if(e.Args.Any(argument=>argument.EndsWith("-smoke",StringComparison.Ordinal)))
             ShutdownMode=ShutdownMode.OnExplicitShutdown;
         if(e.Args.Length==2&&e.Args[0]=="--sstv-wav-check")
