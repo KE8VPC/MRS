@@ -102,3 +102,6 @@ The user's goal: M.R.S. should do everything his old DSD+ 1.101 + FMP setup did,
 - Download/import: incoming names never overwrite local names. They appear as suggestions (with source, date and, later, how many contributors agree) that the user can accept, and a later correction replaces an earlier suggestion.
 - Radio IDs and private notes are never shared (IDs list stays local).
 - Not in audit batch 1; schedule with the label-source consolidation (audit M4).
+
+## CTCSS / DCS results must persist for unattended monitoring (user request, Dec 12)
+The CTCSS/DCS readout clears when the transmission stops, so after unattended monitoring there is no way to see what tone or code was decoded. Planned: keep a per-frequency history (tone/code, first/last heard, count, last confidence), show the last decoded value beside the live readout until cleared, add it to the session log and frequency entry notes or a column, and expose it through remote /status. Not yet scheduled.
