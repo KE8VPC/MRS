@@ -4,6 +4,20 @@ internal static class DmrTests
 {
     internal static bool[] Bits(byte[] bytes)=>bytes.SelectMany(b=>Enumerable.Range(0,8).Select(n=>(b&(128>>n))!=0)).ToArray();
     internal static string[] Vectors(){using var s=typeof(DmrTests).Assembly.GetManifestResourceStream("MRS.DmrVectors.tsv")!;using var r=new StreamReader(s);return r.ReadToEnd().Split('\n',StringSplitOptions.RemoveEmptyEntries);}
+    // Research timeline (dev, Dec 12): decode any channel inside a recording's capture span and list events with time offsets.
+    internal static string Timeline(string file,long channelHz)
+    {
+        using var reader=new IqReader(file);ReceiveDemodulator? dsp=null;var decoder=new DmrDecoder();double seconds=0;var lines=new List<string>();
+        decoder.Message+=r=>{string what=r.DataType switch{-2=>"ShortLC",1=>"VoiceHdr",2=>"Term",3=>"CSBK",_=>"T"+r.DataType};string extra="";
+            if(r.DataType==3&&r.Payload.Length==24){var p=Convert.FromHexString(r.Payload);extra=$" op{p[0]&63} fid{p[1]:X2}";if(TrunkSignaling.UnverifiedTierIIIGrant(r) is {} g)extra+=$" GRANT? lcn{g.Lcn} s{g.Slot} tg{g.Tg} rid{g.Radio}";}
+            if(r.DataType is 1 or 2)extra=$" {(r.Group?"tg":"to")}{r.Destination} from{r.Source}";
+            lines.Add($"{seconds,7:F2}|cc{r.ColorCode} s{r.Slot} {what}{(r.LinkValid?"":"!")}{extra}{(r.LinkValid&&r.Detail.Length>0?" "+r.Detail:"")}");};
+        while(reader.Read() is {} frame){dsp??=new ReceiveDemodulator("NFM",frame.Rate,channelHz-frame.Frequency,16000){CaptureData=true};dsp.Process(frame.Data);decoder.Process(dsp.DataSamples);seconds=frame.ElapsedTicks/(double)TimeSpan.TicksPerSecond;}
+        var outLines=new List<string>();string? last=null;int run=0;string start="";
+        foreach(var l in lines){var parts=l.Split('|',2);if(parts[1]==last){run++;continue;}if(last!=null)outLines.Add($"{start} {last}{(run>1?$" (x{run})":"")}");last=parts[1];run=1;start=parts[0];}
+        if(last!=null)outLines.Add($"{start} {last}{(run>1?$" (x{run})":"")}");
+        return $"channel {channelHz}; seconds {seconds:F1}; events {lines.Count}"+Environment.NewLine+string.Join(Environment.NewLine,outLines);
+    }
     internal static string Iq(string file)
     {
         using var reader=new IqReader(file);ReceiveDemodulator? dsp=null;var decoder=new DmrDecoder();var rows=new List<DmrObservation>();decoder.Message+=rows.Add;long frames=0;string metadata="";

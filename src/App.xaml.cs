@@ -65,6 +65,10 @@ public partial class App : Application
             try{File.WriteAllText(Path.Combine(AppContext.BaseDirectory,"trunk-test.txt"),TrunkTests.Analyze(e.Args[1]));Shutdown(0);}
             catch(Exception ex){File.WriteAllText(Path.Combine(AppContext.BaseDirectory,"trunk-test.txt"),ex.ToString());Shutdown(1);}return;
         }
+        if(e.Args.Length==3&&e.Args[0]=="--dmr-iq-timeline")
+        {
+            try{File.WriteAllText(Path.Combine(AppContext.BaseDirectory,"dmr-timeline.txt"),DmrTests.Timeline(e.Args[1],(long)Math.Round(double.Parse(e.Args[2],System.Globalization.CultureInfo.InvariantCulture)*1e6)));Shutdown(0);}catch(Exception ex){File.WriteAllText(Path.Combine(AppContext.BaseDirectory,"dmr-timeline.txt"),ex.ToString());Shutdown(1);}return;
+        }
         if(e.Args.Length==2&&e.Args[0]=="--dmr-iq-test")
         {
             try{File.WriteAllText(Path.Combine(AppContext.BaseDirectory,"dmr-test.txt"),DmrTests.Iq(e.Args[1]));Shutdown(0);}catch(Exception ex){File.WriteAllText(Path.Combine(AppContext.BaseDirectory,"dmr-test.txt"),ex.ToString());Shutdown(1);}return;
