@@ -149,6 +149,8 @@ public partial class MainWindow
     case(true,"/close"):w.Close();return(200,new{closed=w.fleetProfile.Name});
    }
   }catch(Exception ex){w.Log("Remote control error: "+ex.Message);return(409,new{error=ex.Message});}
+  // Field (Dec 12): GET on a POST-only command said "Unknown command", which hid the real problem.
+  if(!post&&path is "/tune" or "/decode" or "/lcn/start" or "/lcn/stop" or "/iq/start" or "/iq/stop" or "/close" or "/sweep/start" or "/sweep/stop" or "/library/add" or "/ids/label")return(405,new{error=$"{path} changes the receiver; send it as POST"});
   return(404,new{error="Unknown command; GET /help lists them"});
  }
 }
