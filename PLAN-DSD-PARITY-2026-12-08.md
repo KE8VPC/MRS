@@ -89,3 +89,9 @@ The user's goal: M.R.S. should do everything his old DSD+ 1.101 + FMP setup did,
 - Classify the suggestion: repeater input (mobile bursts carrying a system's radios, often +/-5 MHz on UHF), another site of the same system, a roaming radio, or talkaround (mobile bursts with no repeater).
 - Only CRC/FEC-valid bursts count; garbled IDs never match. Suggestions only, e.g. "Likely input of CC 6 Radio Hospital (radios 4040, 4076; mobile bursts) - confirm?"; filed into the library only when the user confirms. Never auto-merged.
 - Queued for the next batch (user approved Dec 12), after the IDs list (0.55.2).
+
+## Leased systems: businesses by talkgroup (user insight, Dec 12)
+- Radio Hospital resells airtime, so one system can carry several businesses, usually one or more talkgroups each.
+- IDs list: add a Customer / fleet field for talkgroups; radios inherit a suggested customer from the talkgroups they use (shown as a suggestion until confirmed); radio ID blocks (e.g. 40xx vs 90xx on CC 6 TG 3) shown as a hint, never a conclusion.
+- Monitor system view: group talkgroup checkboxes by customer, so a whole business can be followed or muted at once.
+- Fingerprint matching: weight radio IDs over talkgroups, and match per customer, since a leased system's talkgroups are shared infrastructure.
