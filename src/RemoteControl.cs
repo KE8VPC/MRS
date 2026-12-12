@@ -121,7 +121,7 @@ public partial class MainWindow
    if(await w.RemoteExtra(post,path,q) is {} extra)return extra;
    switch(post,path){
     case(false,"/log"):return(200,new{receiver=w.fleetProfile.Name,log=Tail(w.LogBox.Text,int.TryParse(q.GetValueOrDefault("lines"),out int l)?l:80)});
-    case(false,"/diagnostics"):return(200,new{receiver=w.fleetProfile.Name,digital=w.digitalStatus.Text,diagnostics=Tail(w.digitalVoice.Diagnostics,int.TryParse(q.GetValueOrDefault("lines"),out int d)?d:80),dmr=w.Dmr.RemoteRows()});
+    case(false,"/diagnostics"):return(200,new{receiver=w.fleetProfile.Name,digital=w.digitalStatus.Text,diagnostics=Tail(w.digitalVoice.Diagnostics,int.TryParse(q.GetValueOrDefault("lines"),out int d)?d:80),dmr=w.Dmr.RemoteRows(),dmrLog=Tail(w.DmrDiagnostics,int.TryParse(q.GetValueOrDefault("lines"),out int dl)?dl:80)});
     case(false,"/lcn"):return(200,new{receiver=w.fleetProfile.Name,state=w.RemoteState(),rows=w.lcnSurvey.Rows(),events=w.lcnSurvey.Events.Reverse().Take(40).ToArray()});
     case(false,"/library"):return(200,new{items=w.FrequencyManager.RemoteSearch(q.GetValueOrDefault("q")??"")});
     case(true,"/tune"):{

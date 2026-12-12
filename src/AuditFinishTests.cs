@@ -7,6 +7,8 @@ internal static class AuditFinishTests
  internal static void Run(Action<bool,string> check)
  {
   check(RemoteControlServer.Shared.File==RemoteControlServer.DefaultFile&&RemoteControlServer.DefaultFile.EndsWith("remote-control.json"),"The shared remote control reads the saved remote-control.json (token and on/off)");
+  var aloha=new byte[12];aloha[0]=25;aloha[1]=0x10;var line=MainWindow.DescribeDmr(new(new DmrObservation(0,3,1,null,null,false,false,"",""){Payload=Convert.ToHexString(aloha)},new("live","test",false,463687500),DateTimeOffset.UtcNow));
+  check(line.Contains("463.6875")&&line.Contains("CC 0 s1")&&line.Contains("CSBK op 25 FID 10")&&line.Contains("CRC failed"),"The diagnostics box describes built-in DMR decodes (frequency, color code, slot, CSBK opcode, CRC state) without digital voice running");
   string root=Path.Combine(Path.GetTempPath(),"mrs-auditfinish-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);
   try
   {
