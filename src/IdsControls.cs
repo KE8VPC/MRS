@@ -15,6 +15,8 @@ public partial class MainWindow
  private const string IdsAllSystems="All systems";
  private void InitializeIds()
  {
+  // Diagnostic / smoke-test workspaces never touch the user's real IDs list (0.55.2 field: a P25 smoke wrote synthetic IDs).
+  if(diagnosticWorkspace||Environment.GetCommandLineArgs().Length>1)return;
   var book=IdsBook.Shared;book.Load();
   var body=new DockPanel{Margin=new(8)};var top=new StackPanel();DockPanel.SetDock(top,Dock.Top);body.Children.Add(top);
   var row=new WrapPanel();top.Children.Add(row);void Text(string t)=>row.Children.Add(new TextBlock{Text=t,Foreground=Brushes.White,VerticalAlignment=VerticalAlignment.Center,Margin=new(4)});
@@ -40,7 +42,8 @@ public partial class MainWindow
   var now=DateTimeOffset.UtcNow;if(scopeCache.TryGetValue(hz,out var c)&&(now-c.At).TotalSeconds<60)return c.Scope;
   string? scope=null;try{scope=FrequencyManager.ScopeAt(hz);}catch{}if(scopeCache.Count>2000)scopeCache.Clear();scopeCache[hz]=(scope,now);return scope;
  }
- private void ObserveIdsFromSurvey(DmrReception r){if(r.Context.FrequencyHz is long hz)IdsBook.Shared.ObserveDmr(r.Fields,hz,r.Seen,ScopeAt(hz));}
+ private bool IdsActive=>idsTab!=null;
+ private void ObserveIdsFromSurvey(DmrReception r){if(IdsActive&&r.Context.FrequencyHz is long hz)IdsBook.Shared.ObserveDmr(r.Fields,hz,r.Seen,ScopeAt(hz));}
  private void RefreshIds(bool force=false)
  {
   if(idsTab==null)return;var book=IdsBook.Shared;if(!force&&(idsEditing||book.Version==idsShownVersion||idsTab.IsSelected!=true))return;
