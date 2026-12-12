@@ -106,3 +106,42 @@ Proposal: one shared `AtomicFile.WriteAllText`, also listed in the cleanup plan.
 - **A2-3 (Info, disk): Decoders/ATSC is 2.5 GB in 29,708 files** (HDTV runtime, installed Oct 8). Fine if HDTV is used. Offer a Help/Settings "Remove HDTV runtime (reinstalls on demand)" if not.
 - **A2-4 (Housekeeping): Claude's library-edit backups.** 11 `*.before-claude-*` files from Dec 9–12 sit in the MRS root. Remove them with the user's OK once the library is confirmed good, or move them to cleanup-backups/.
 - **A2-5 (Low):** monitor-order-1..16.json are 16 tiny files for grid column orders. Consolidating them into one file would tidy the folder (cosmetic).
+
+## Area 3: Threading
+**How it works.**
+- The receiver raises Spectrum, Audio, RawIq, DataSamples, TriggeredIq, Applied, ChannelChanged, Status, Ended and ReplayGap on its pump thread (RtlReceiver lines ~237–362).
+- All 50 subscriptions were read. The pattern is consistent and disciplined:
+  - UI work goes through `Dispatcher.BeginInvoke`, with a session/epoch check: MainWindow Applied, ChannelChanged, ReplayGap and RecordingStatus; TV and HD StopLive; FileBandPlan; DiscoveryPresets.
+  - Decoder resets are thread-safe epoch increments or locked state changes: Dmr, p25, paging, subaudible, Aviation, additional receive, weather tone, voice IDs, digital voice.
+  - Sample consumers are bounded queues or channels: LcnSurveyRadio (64), dmrTrunkRadio, the Fox signal window (locked, 4,096 cap), triggered recorders.
+- There are no synchronous `Dispatcher.Invoke` calls in product code, so there is no UI deadlock path.
+
+**Findings**
+- **A3-1 (Info): no cross-thread UI access found in this pass.** The new 0.55 code follows the same pattern: the IDs list is fed from UI-thread drains, and remote commands are dispatched to the UI thread.
+- **A3-2 (Low): exceptions inside receiver event handlers run on the pump thread.** A throwing handler would end the pump with that message (`catch (Exception ex) { message = ex.Message; }`), which shows as a confusing "receiver ended" rather than a crash. Wrapping each subscriber invocation separately would isolate one bad consumer from the receiver. This pairs with H1's logging.
+
+## Area 4: Remote control and sharing surface
+**Remote control (re-read end to end).**
+- It is off by default and binds 127.0.0.1 only. Every request needs `X-MRS-Token` (fixed-time compare). The custom header also blocks browser cross-site requests, because there is no CORS/OPTIONS handling.
+- Every POST is written to the Session log. There is no transmit path and no SDR start or select.
+- Commands that change data are all undoable or logged: library add (Undo), scope merge (Undo, `merge=yes` required), ID labels, close.
+
+**Findings**
+- **A4-1 (Low): no limit on connections or slow readers.** Async socket reads ignore `ReceiveTimeout`, so a local program could hold connections open indefinitely, and there is no cap on concurrent connections. Local-only, so the risk is low. Fix: a per-request timeout via cancellation, and a small concurrency cap.
+- **A4-2 (Low):** remote-control.json is written non-atomically (part of M1), and its save errors are swallowed. A failed save would silently lose the "enabled" setting.
+
+**Sharing (discovery bundles and website sync).**
+- Kinds exported by product code: system, site, channel_map and talkgroup (P25 talkgroup history labels).
+- The private IDs list (radio IDs, aliases, notes) is not connected to any export. This is intended, and is now asserted in its Help page.
+- **A4-3 (Medium, policy check for the user): website uploads may include all talkgroup labels.** `WebsiteBundle(selected, notes)` passes `SharingCatalog` (all talkgroups and channel maps) alongside the selected entries. Talkgroup labels may therefore go up even when only a few frequencies are selected. Confirm the intended behavior with the user against the standing rule that library data stays off the website unless chosen. Then either scope the catalog to the selection or add an explicit "include talkgroup names" checkbox (off by default).
+- Import accepts a "radio" record kind from bundles and the website (radio labels). Imported radio labels should land in the private IDs list, not the shared catalog, once the two are reconciled (M4).
+
+# Overall priority list after parts 1–2 (for the user to choose)
+1. **H1 crash safety net.** Log, save and message on any unexpected error. Also A3-2 (isolate receiver event handlers) and M3 (fire-and-forget tasks).
+2. **A1-1 child process cleanup.** A Job Object ends all workers and decoders with MRS, and the RX worker stops on stdin EOF.
+3. **H2 receiver ownership service.** The biggest cleanup item. It also closes the class of bugs the sweep fix addressed one case of.
+4. **M1 / A2-1 / A4-2:** one atomic file-write helper for the remaining 8 files.
+5. **A4-3:** decide what website sync may include (talkgroup names), then make it explicit.
+6. **M4:** merge talkgroup names into the IDs list; retire the Channel research tab (user OK).
+7. **Housekeeping:** session log retention (A2-2), an optional HDTV runtime removal (A2-3), backups cleanup (A2-4), M2 empty-catch triage, M5 test-isolation guard.
+8. **Readability cleanup** of the longest lines, behavior unchanged, alongside the UI walkthrough (part 3).
