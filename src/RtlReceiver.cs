@@ -234,16 +234,16 @@ internal sealed class RtlReceiver : IDisposable
                         spectrumAnalyzer.Reset(); Broadcast = null; Rds = null; dsp = new ReceiveDemodulator(channel.Mode, metadata.Rate, channel.Frequency - (double)metadata.Frequency, channel.Width, channel.Agc); squelch = new RfSquelch();
                         AppliedFrequency = metadata.Frequency; AppliedRate = metadata.Rate; AppliedBandwidth = metadata.UsableBandwidth;
                         AppliedGain = metadata.AppliedGain; RequestedGain = metadata.RequestedGain; AppliedChannel = channel;
-                        if (captureChanged) Applied?.Invoke(AppliedFrequency, AppliedRate);
-                        ChannelChanged?.Invoke();
+                        if (captureChanged) RaiseEach(Applied,d=>((Action<long, int>)d)(AppliedFrequency, AppliedRate));
+                        RaiseEach(ChannelChanged,d=>((Action)d)());
                         Status?.Invoke($"Receiving {channel.Mode} at {channel.Frequency / 1000000.0:F6} MHz · {AppliedRate / 1000.0:0} kS/s · {GainDescription}.");
                         first = false;
                     }                    bool recordingFailed = false;
                     lock (recordingSync) { if (recording != null) recordingFailed = !recording.Write(block, new CaptureDescriptor(AppliedFrequency, AppliedRate, AppliedBandwidth, IqSampleFormat.Unsigned8), AppliedChannel, AppliedGain, RequestedGain); }
                     if (recordingFailed) FinishIq();
-                    RawIq?.Invoke(new IqFrame(0,AppliedFrequency,AppliedRate,block,AppliedBandwidth,IqSampleFormat.Unsigned8,AppliedChannel));
+                    RaiseEach(RawIq,d=>((Action<IqFrame>)d)(new IqFrame(0,AppliedFrequency,AppliedRate,block,AppliedBandwidth,IqSampleFormat.Unsigned8,AppliedChannel)));
                     ProcessBlock(block, metadata.Rate, dsp, squelch);
-                    TriggeredIq?.Invoke(new IqFrame(0,AppliedFrequency,AppliedRate,block,AppliedBandwidth,IqSampleFormat.Unsigned8,AppliedChannel,AppliedGain,RequestedGain),ChannelDb);
+                    RaiseEach(TriggeredIq,d=>((Action<IqFrame,double>)d)(new IqFrame(0,AppliedFrequency,AppliedRate,block,AppliedBandwidth,IqSampleFormat.Unsigned8,AppliedChannel,AppliedGain,RequestedGain),ChannelDb));
                 }
             }
             catch (OperationCanceledException) { message = token.IsCancellationRequested ? "Receiver stopped." : "Receiver timed out. Check USB connection/driver and restart reception."; }
@@ -254,7 +254,7 @@ internal sealed class RtlReceiver : IDisposable
                 try { if (!worker.HasExited) worker.Kill(true); await worker.WaitForExitAsync(); } catch { }
                 string diagnostic = await errors;
                 FinishIq();
-                if (!token.IsCancellationRequested && !stopping) Ended?.Invoke(message + (string.IsNullOrWhiteSpace(diagnostic) ? "" : " " + diagnostic.Trim()));
+                if (!token.IsCancellationRequested && !stopping) RaiseEach(Ended,d=>((Action<string>)d)(message + (string.IsNullOrWhiteSpace(diagnostic) ? "" : " " + diagnostic.Trim())));
             }
         });
     }
@@ -265,17 +265,17 @@ internal sealed class RtlReceiver : IDisposable
         if(CaptureInputQuality||inputNow-lastInputMeasurement>=100){Volatile.Write(ref InputLevel,ReceiverInputLevel.Measure(block,inputNow));lastInputMeasurement=inputNow;}
         // Render at most 30 RF spectra per second; all samples still reach recording and DSP.
         spectrumAnalyzer.Append(block, SpectrumSize);
-        if (Environment.TickCount64 - lastSpectrum >= 33) { lastSpectrum = Environment.TickCount64; if (spectrumAnalyzer.Snapshot() is {} spectrum) Spectrum?.Invoke(spectrum); }
+        if (Environment.TickCount64 - lastSpectrum >= 33) { lastSpectrum = Environment.TickCount64; if (spectrumAnalyzer.Snapshot() is {} spectrum) RaiseEach(Spectrum,d=>((Action<float[]>)d)(spectrum)); }
         dsp.CwPitchHz = CwPitchHz;
         dsp.ForceMono = ForceMono;
         dsp.CaptureData = CaptureData;
         byte[] audio = dsp.Process(block); ChannelDb = (float)dsp.ChannelDb;
-        if(dsp.DataSamples.Length>0)DataSamples?.Invoke(dsp.DataSamples);
+        if(dsp.DataSamples.Length>0)RaiseEach(DataSamples,d=>((Action<double[]>)d)(dsp.DataSamples));
         Broadcast = dsp.Broadcast;
         Rds = dsp.Rds;
         SquelchOpen = SquelchEnabled ? squelch.Update(ChannelDb, Math.Max(-119.9, SquelchThreshold), block.Length / (2.0 * rate)) : squelch.Update(ChannelDb, -120, block.Length / (2.0 * rate));
-        Audio?.Invoke(audio);
-        StereoAudio?.Invoke(dsp.Broadcast != null ? dsp.StereoAudio : AudioEngine.DuplicateMono(audio));
+        RaiseEach(Audio,d=>((Action<byte[]>)d)(audio));
+        RaiseEach(StereoAudio,d=>((Action<byte[]>)d)(dsp.Broadcast != null ? dsp.StereoAudio : AudioEngine.DuplicateMono(audio)));
     }
     internal volatile bool ReplayPaused;
     internal volatile bool ReplayFinished;
@@ -319,8 +319,8 @@ internal sealed class RtlReceiver : IDisposable
                             spectrumAnalyzer.Reset(); Broadcast = null; Rds = null; dsp = new ReceiveDemodulator(channel.Mode, value.Rate, channel.Frequency - (double)value.Frequency, channel.Width, channel.Agc); squelch = new RfSquelch();
                             AppliedFrequency = value.Frequency; AppliedRate = value.Rate; AppliedBandwidth = value.Capture.UsableBandwidthHz;
                             AppliedChannel = channel; AppliedGain = value.Gain ?? reader.Metadata.RequestedGain; RequestedGain = value.RequestedGain ?? reader.Metadata.RequestedGain;
-                            if (changed) Applied?.Invoke(AppliedFrequency, AppliedRate);
-                            ChannelChanged?.Invoke();
+                            if (changed) RaiseEach(Applied,d=>((Action<long, int>)d)(AppliedFrequency, AppliedRate));
+                            RaiseEach(ChannelChanged,d=>((Action)d)());
                         }
                     }
                     while (!token.IsCancellationRequested)
@@ -331,7 +331,7 @@ internal sealed class RtlReceiver : IDisposable
                             seek = Math.Min(seek, index.LastFrameTicks - index.FirstTicks);
                             targetTicks = seek; baseTicks = seek; clock.Restart(); if (ReplayPaused) clock.Stop();
                             reader.SeekFrame(index.OffsetFor(seek)); frame = null; dsp = null;
-                            Interlocked.Exchange(ref replayPosition, seek); ReplayGap?.Invoke();
+                            Interlocked.Exchange(ref replayPosition, seek); RaiseEach(ReplayGap,d=>((Action)d)());
                             do { frame = reader.Read(); } while (frame != null && frame.ElapsedTicks - index.FirstTicks < seek);
                             if (frame != null) ApplyFrame(frame);
                         }
@@ -344,13 +344,13 @@ internal sealed class RtlReceiver : IDisposable
                         long remaining = relative - (baseTicks + clock.Elapsed.Ticks);
                         if (remaining > 0)
                         {
-                            if (remaining > TimeSpan.FromMilliseconds(250).Ticks && dsp != null) { SquelchOpen = false; dsp = null; ReplayGap?.Invoke(); }
+                            if (remaining > TimeSpan.FromMilliseconds(250).Ticks && dsp != null) { SquelchOpen = false; dsp = null; RaiseEach(ReplayGap,d=>((Action)d)()); }
                             Interlocked.Exchange(ref replayPosition, Math.Min(index.DurationTicks, baseTicks + clock.Elapsed.Ticks));
                             await Task.Delay(Math.Min(20, Math.Max(1, (int)(remaining / TimeSpan.TicksPerMillisecond))), token); continue;
                         }
                         ApplyFrame(frame);
                         Interlocked.Exchange(ref replayPosition, relative);
-                        RawIq?.Invoke(frame with {Channel=AppliedChannel});
+                        RaiseEach(RawIq,d=>((Action<IqFrame>)d)(frame with {Channel=AppliedChannel}));
                         ProcessBlock(frame.Data, frame.Rate, dsp!, squelch); frame = null;
                     }
                     Interlocked.Exchange(ref replayPosition, index.DurationTicks);
@@ -359,10 +359,29 @@ internal sealed class RtlReceiver : IDisposable
                 catch (Exception ex) { message = "I/Q replay stopped: " + ex.Message; }
             }
             ReplayFinished = true;
-            if (!token.IsCancellationRequested) Ended?.Invoke(message);
+            if (!token.IsCancellationRequested) RaiseEach(Ended,d=>((Action<string>)d)(message));
         });
         return reader.Metadata;
-    }    internal void Stop()
+    }    // Audit A3-2: each subscriber runs separately, so one failing decoder or view cannot end the receiver.
+    // A failure is reported once per handler (Status line plus a crash log); other subscribers keep receiving.
+    private readonly HashSet<string> failedHandlers = [];
+    internal string? CrashFolder { get; init; } // tests only; null = the normal M.R.S. data folder
+    internal void RaiseEach(Delegate? handlers, Action<Delegate> call)
+    {
+        if (handlers == null) return;
+        foreach (var d in handlers.GetInvocationList())
+        {
+            try { call(d); }
+            catch (Exception ex)
+            {
+                string name = $"{d.Method.DeclaringType?.Name}.{d.Method.Name}"; bool first; lock (failedHandlers) first = failedHandlers.Add(name);
+                if (!first) continue;
+                string log = CrashGuard.Write(ex, "Receiver event handler " + name, CrashFolder);
+                try { Status?.Invoke($"A display or decoder failed ({ex.Message}); the receiver kept running, but that feature may have stopped. Details: {Path.GetFileName(log)}"); } catch { }
+            }
+        }
+    }
+    internal void Stop()
     {
         stopping = true;
         if (IsHackRf && process is { HasExited: false })
