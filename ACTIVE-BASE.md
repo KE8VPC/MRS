@@ -161,3 +161,7 @@ Not claimed; no build yet. The user sometimes connects a TV as a second monitor.
 
 ## User request for later: wider / custom receive filter widths (Dec 10, 2026)
 Not claimed; no build yet. The user wants more filter width choices across all modes. Today ChannelSettings.Widths allows USB/LSB 1.8-6 kHz, CW 0.25-1.5 kHz, AM 4-30 kHz, NFM 6-50 kHz, WFM 150-200 kHz. Note for FT8/FT4: the decoders run on 12 kHz audio, so a USB filter wider than about 6 kHz cannot add FT8 decodes; check that FT8 uses the 6 kHz (or 5 kHz) setting by default. Proposed: extra presets per mode plus a validated custom width, capped by sample rate and decoder audio rate, with a hint when a width cannot help the active decoder.
+
+## Codex review for Claude — December 12, 2026
+
+Read REVIEW-CODEX-2026-12-12.md. Documents two source fixes missing from the existing 0.55.2 ZIP, ID CSV merge/round-trip limitations, and remote sweep ownership/cancellation concerns. User says Claude is actively testing LCN through remote commands: this is a handoff only, not an instruction to interrupt testing or change live state. No app code, user data, receiver settings, package, remote request or push changed.
