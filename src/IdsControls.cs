@@ -26,7 +26,10 @@ public partial class MainWindow
   top.Children.Add(idsStatus);
   top.Children.Add(new TextBlock{Text="Talkgroups and radio IDs are recorded automatically from validated DMR, Capacity Plus, Connect Plus, Tier III, LTR and P25 decodes, grouped by system (the saved site scope without the site). Type an alias, tags, notes or a confidence (Known / Guess) directly in the table. This list stays on this PC: it is never shared, synced or packaged.",Foreground=Brushes.LightSteelBlue,TextWrapping=TextWrapping.Wrap,Margin=new(0,0,0,6)});
   foreach(var (title,path,edit,width) in new[]{("System","System",false,260.0),("Kind","Kind",false,80),("ID","Id",false,90),("Alias","Alias",true,180),("Tags","Tags",true,140),("Confidence","Confidence",true,90),("Notes","Notes",true,220),("Count","Count",false,70),("Last heard","LastHeard",false,130),("Frequencies","Frequencies",false,160),("Related","Related",false,160)})
-   idsGrid.Columns.Add(new DataGridTextColumn{Header=title,Binding=new Binding(path){Mode=edit?BindingMode.TwoWay:BindingMode.OneWay,UpdateSourceTrigger=UpdateSourceTrigger.PropertyChanged},IsReadOnly=!edit,Width=width});
+  {var column=new DataGridTextColumn{Header=title,Binding=new Binding(path){Mode=edit?BindingMode.TwoWay:BindingMode.OneWay,UpdateSourceTrigger=UpdateSourceTrigger.PropertyChanged},IsReadOnly=!edit,Width=width};
+   // Audit batch 1 (Codex C1): the editor enforces the same limits the file uses, so nothing can be typed that would not reload.
+   if(edit){var style=new Style(typeof(TextBox));style.Setters.Add(new Setter(TextBox.MaxLengthProperty,path switch{"Alias"=>IdsBook.AliasMax,"Tags"=>IdsBook.TagsMax,"Notes"=>IdsBook.NotesMax,_=>IdsBook.ConfidenceMax}));if(path=="Notes")style.Setters.Add(new Setter(TextBox.AcceptsReturnProperty,true));column.EditingElementStyle=style;}
+   idsGrid.Columns.Add(column);}
   idsGrid.BeginningEdit+=(_,_)=>idsEditing=true;idsGrid.CellEditEnding+=(_,_)=>{idsEditing=false;Dispatcher.BeginInvoke(()=>{book.Touched();idsShownVersion=book.Version;},DispatcherPriority.Background);};
   body.Children.Add(idsGrid);
   idsFilter.TextChanged+=(_,_)=>RefreshIds(true);idsSystem.SelectionChanged+=(_,_)=>RefreshIds(true);idsKind.SelectionChanged+=(_,_)=>RefreshIds(true);
@@ -53,14 +56,16 @@ public partial class MainWindow
   var rows=book.Entries().Where(e=>(sys is null or IdsAllSystems||e.System.Equals(sys,StringComparison.OrdinalIgnoreCase))&&(kind=="All kinds"||e.Kind==kind)&&(q.Length==0||e.Id.Contains(q,StringComparison.OrdinalIgnoreCase)||e.Alias.Contains(q,StringComparison.OrdinalIgnoreCase)||e.Tags.Contains(q,StringComparison.OrdinalIgnoreCase)||e.Notes.Contains(q,StringComparison.OrdinalIgnoreCase)))
    .OrderBy(e=>e.System).ThenBy(e=>e.Kind).ThenBy(e=>e.Id.Length).ThenBy(e=>e.Id).Take(5000).ToArray();
   var selected=idsGrid.SelectedItems.OfType<IdEntry>().Select(e=>e.Key).ToHashSet();idsGrid.ItemsSource=rows;foreach(var r in rows.Where(r=>selected.Contains(r.Key)))idsGrid.SelectedItems.Add(r);
-  idsShownVersion=book.Version;int total=book.Entries().Length;idsStatus.Text=(book.Error.Length>0?book.Error+" · ":"")+$"{rows.Length} shown of {total} · {rows.Count(r=>r.Alias.Length>0)} named";
+  idsShownVersion=book.Version;int total=book.Entries().Length;idsStatus.Text=(book.Error.Length>0?book.Error+" · ":"")+(book.Warning.Length>0?book.Warning+" · ":"")+$"{rows.Length} shown of {total} · {rows.Count(r=>r.Alias.Length>0)} named";
  }
  private string? IdsTargetSystem()=>idsSystem.SelectedItem is string s&&s!=IdsAllSystems?s:null;
  private void ImportIdsCsv()
  {
   var d=new Microsoft.Win32.OpenFileDialog{Filter="CSV|*.csv"};if(d.ShowDialog(this)!=true)return;var book=IdsBook.Shared;
   // Dry run on a copy first, so conflicts can be shown before anything changes.
-  string temp=Path.Combine(Path.GetTempPath(),"mrs-ids-preview-"+Guid.NewGuid().ToString("N")+".json");var preview=new IdsBook(temp);book.Backup(temp);var probe=preview.ImportCsv(d.FileName);try{File.Delete(temp);}catch{}
+  string temp=Path.Combine(Path.GetTempPath(),"mrs-ids-preview-"+Guid.NewGuid().ToString("N")+".json");IdsBook.ImportResult probe;
+  // Codex C5: the temporary copy of the catalog is always removed, even when the CSV is rejected.
+  try{book.Backup(temp);var preview=new IdsBook(temp);preview.Restore(temp);probe=preview.ImportCsv(d.FileName);}finally{try{File.Delete(temp);}catch{}}
   bool replace=false;
   if(probe.Conflicts.Length>0){string list=string.Join("\n",probe.Conflicts.Take(15).Select(c=>$"{c.Kind} {c.Id} {c.Field}: yours \"{c.Existing}\" / file \"{c.Incoming}\""));
    var answer=MessageBox.Show(this,$"{probe.Conflicts.Length} value(s) in the file differ from names you already have:\n\n{list}{(probe.Conflicts.Length>15?"\n…":"")}\n\nYes = use the file's values, No = keep yours (blank fields are always filled in), Cancel = import nothing.","Import IDs: conflicts",MessageBoxButton.YesNoCancel,MessageBoxImage.Question);

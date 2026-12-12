@@ -21,7 +21,8 @@ internal sealed class IdsBook
  internal const int MaxEntries=50000,MaxList=12;internal static readonly string[] Kinds=["Talkgroup","Radio"];
  internal static IdsBook Shared{get;}=new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MRS","ids.json"));
  private readonly object gate=new();private readonly Dictionary<string,IdEntry> map=[];private readonly string file;private bool loaded;
- internal bool Dirty{get;private set;}internal string Error{get;private set;}="";internal int Version{get;private set;}
+ internal bool Dirty{get;private set;}internal string Error{get;private set;}="";internal string Warning{get;private set;}="";internal int Version{get;private set;}
+ internal const int AliasMax=200,TagsMax=300,NotesMax=2000,ConfidenceMax=40;
  internal IdsBook(string file){this.file=file;}
  internal static string Key(string system,string kind,string id)=>system.Trim().ToLowerInvariant()+"|"+kind.Trim().ToLowerInvariant()+"|"+id.Trim().ToLowerInvariant();
  internal IdEntry[] Entries(){Load();lock(gate)return map.Values.ToArray();}
@@ -29,10 +30,19 @@ internal sealed class IdsBook
  internal void Load()
  {
   lock(gate){if(loaded)return;loaded=true;
-   try{if(File.Exists(file)){if(new FileInfo(file).Length>64_000_000)throw new IOException("ids.json is too large");foreach(var e in JsonSerializer.Deserialize<IdEntry[]>(File.ReadAllText(file))??[])if(Valid(e))map[e.Key]=e;}}
-   catch(Exception ex){Error="IDs file left unchanged: "+ex.Message;}}
+   try{if(File.Exists(file)){if(new FileInfo(file).Length>64_000_000)throw new IOException("ids.json is too large");
+     // Audit batch 1 (Codex C1): rows are never silently dropped. Over-long names load as they are (shown with a
+     // warning); only rows without a usable system/kind/id are set aside, in a quarantine file beside ids.json.
+     var bad=new List<IdEntry>();int longRows=0;
+     foreach(var e in JsonSerializer.Deserialize<IdEntry?[]>(File.ReadAllText(file))??[]){if(e==null)continue;e.Alias??="";e.Tags??="";e.Notes??="";e.Confidence??="";e.Frequencies??="";e.Related??="";
+      if(!Identity(e)){bad.Add(e);continue;}if(!WithinLimits(e))longRows++;map[e.Key]=e;}
+     if(bad.Count>0){string q=Path.Combine(Path.GetDirectoryName(file)!,$"ids.quarantine-{DateTime.Now:yyyyMMdd-HHmmss}.json");File.WriteAllText(q,JsonSerializer.Serialize(bad,new JsonSerializerOptions{WriteIndented=true}));Warning=$"{bad.Count} ID row(s) had no usable system/kind/ID and were set aside in {Path.GetFileName(q)}.";}
+     if(longRows>0)Warning=(Warning+$" {longRows} ID row(s) have a name, tag, note or confidence longer than the limit; shorten them when convenient.").Trim();}}
+   catch(Exception ex){Error="IDs file left unchanged: "+ex.Message+DamagedFiles.Note(DamagedFiles.Preserve(file));}}
  }
- private static bool Valid(IdEntry e)=>e.System.Length is >0 and <=200&&Kinds.Contains(e.Kind)&&e.Id.Length is >0 and <=40&&e.Alias.Length<=200&&e.Tags.Length<=300&&e.Notes.Length<=2000&&e.Confidence.Length<=40;
+ private static bool Identity(IdEntry e)=>e.System!=null&&e.System.Length is >0 and <=200&&Kinds.Contains(e.Kind)&&e.Id!=null&&e.Id.Length is >0 and <=40;
+ internal static bool WithinLimits(IdEntry e)=>e.Alias.Length<=AliasMax&&e.Tags.Length<=TagsMax&&e.Notes.Length<=NotesMax&&e.Confidence.Length<=ConfidenceMax;
+ private static bool Valid(IdEntry e)=>Identity(e)&&WithinLimits(e);
  internal void Save()
  {
   lock(gate){if(!Dirty||Error.Length>0)return;try{Directory.CreateDirectory(Path.GetDirectoryName(file)!);File.WriteAllText(file+".tmp",JsonSerializer.Serialize(map.Values.OrderBy(e=>e.System).ThenBy(e=>e.Kind).ThenBy(e=>e.Id.Length).ThenBy(e=>e.Id).ToArray(),new JsonSerializerOptions{WriteIndented=true}));File.Move(file+".tmp",file,true);Dirty=false;}catch(Exception ex){Error="IDs could not be saved: "+ex.Message;}}
@@ -51,8 +61,10 @@ internal sealed class IdsBook
  internal IdEntry Label(string system,string kind,string id,string? alias,string? tags=null,string? notes=null,string? confidence=null)
  {
   Load();if(system.Trim().Length is 0 or >200)throw new IOException("A system is required.");if(!Kinds.Contains(kind))throw new IOException("Kind must be Talkgroup or Radio.");if(id.Trim().Length is 0 or >40)throw new IOException("An ID is required.");
+  static string Checked(string v,int max,string what)=>v.Trim().Length<=max?v.Trim():throw new IOException($"{what} is longer than {max} characters; nothing was changed.");
+  string? a=alias==null?null:Checked(alias,AliasMax,"Alias"),t=tags==null?null:Checked(tags,TagsMax,"Tags"),n=notes==null?null:Checked(notes,NotesMax,"Notes"),c=confidence==null?null:Checked(confidence,ConfidenceMax,"Confidence");
   lock(gate){string key=Key(system,kind,id);if(!map.TryGetValue(key,out var e)){if(map.Count>=MaxEntries)throw new IOException("The IDs list is full.");e=new(){System=system.Trim(),Kind=kind,Id=id.Trim()};map[key]=e;}
-   if(alias!=null)e.Alias=alias.Trim()[..Math.Min(200,alias.Trim().Length)];if(tags!=null)e.Tags=tags.Trim()[..Math.Min(300,tags.Trim().Length)];if(notes!=null)e.Notes=notes.Trim()[..Math.Min(2000,notes.Trim().Length)];if(confidence!=null)e.Confidence=confidence.Trim()[..Math.Min(40,confidence.Trim().Length)];
+   if(a!=null)e.Alias=a;if(t!=null)e.Tags=t;if(n!=null)e.Notes=n;if(c!=null)e.Confidence=c;
    Dirty=true;Version++;return e;}
  }
  internal void Touched(){lock(gate){Dirty=true;Version++;}}
