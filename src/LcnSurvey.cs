@@ -32,7 +32,7 @@ internal sealed class LcnSurvey
  internal int? PendingSlot=>pending?.Slot;internal bool Dirty{get;private set;}internal int Generation{get;private set;}internal bool IsProbe=>Phase is "Probe" or "Following";
  private SurveyGrant? pending;private CapStatusDecoder cap=new();private DateTimeOffset deadline,lastControl;private int recoveryIndex;private bool confirmedThisProbe;
  // RAS detection counters for the current tuning (reset on every tune request).
- private int rasFailed,rasValid,rasShortLc;internal const int RasFailures=20;
+ private int rasFailed,rasValid,rasShortLc,rasAloha;internal const int RasFailures=20;
  internal const string RasMessage="RAS-protected site: control CSBKs fail CRC while the Tier III Short LC decodes. Grants are read as unverified hints (repeated twice, clean FEC); a carrier passes only on validated voice heard on it. The RAS key is not used or recovered.";
  // RAS hint mode (user decision Dec 12, 2026): lasts for the whole run; reset on Start.
  private bool rasHints;private (int Lcn,int Slot,uint Tg,uint Radio,DateTimeOffset At)? lastHint;internal const double HintRepeatSeconds=3;
@@ -65,7 +65,7 @@ internal sealed class LcnSurvey
  }
  internal void Start(DateTimeOffset now,bool camp=false){Dirty=true;rasHints=false;lastHint=null;if(Data.Access.Length>0){Log(now,"Previously flagged: "+Data.Access+" Trying again.");Data.Access="";}if(Data.Frequencies.Length==0)throw new IOException("Select a site first.");Running=true;this.camp=camp;campGrants.Clear();campCurrent=0;campIndex=-1;CampAppliedHz=0;CampUnmatched=0;campCheckAt=default;campActivity=DateTimeOffset.MinValue;pending=null;cap=new();lastControl=now;Request(Data.ControlHz,"Returning",now);Log(now,"Returning to selected control/rest; waiting for validated signaling");}
  internal void Stop(string reason="Stopped; progress retained"){Running=false;camp=false;CampAppliedHz=0;campCurrent=0;Generation++;AppliedHz=0;DesiredHz=0;pending=null;Phase="Stopped";Message=reason;}
- private void Request(long hz,string phase,DateTimeOffset now){DesiredHz=hz;AppliedHz=0;Phase=phase;Generation++;deadline=now.AddSeconds(6);cap=new();rasFailed=rasValid=rasShortLc=0;mainRun.Reset();}
+ private void Request(long hz,string phase,DateTimeOffset now){DesiredHz=hz;AppliedHz=0;Phase=phase;Generation++;deadline=now.AddSeconds(6);cap=new();rasFailed=rasValid=rasShortLc=rasAloha=0;mainRun.Reset();}
  internal void Applied(long hz,DateTimeOffset now){if(!Running||hz!=DesiredHz)return;AppliedHz=hz;restEpisodeAt=now;if(Phase=="Tuning probe"){Phase="Probe";deadline=now.AddSeconds(Data.DwellSeconds);confirmedThisProbe=false;}else {Phase="Reacquiring";deadline=now.AddSeconds(5);}Log(now,Phase+" · "+PlanCsv.MHz(hz)+" MHz");}
  internal void Tick(DateTimeOffset now)
  {
@@ -89,6 +89,7 @@ internal sealed class LcnSurvey
  {
   if(!Running||AppliedHz==0||r.Context.Replay||r.Context.FrequencyHz!=AppliedHz)return;var f=r.Fields;var now=r.Seen;
   if(!IsProbe&&CheckRas(f,now))return;
+  if(!IsProbe&&rasHints&&Phase=="Control"&&AppliedHz==Data.ControlHz&&(CleanAloha(f)||f.DataType==-2&&f.LinkValid))lastControl=now;
   if(!IsProbe&&rasHints&&Phase=="Control"&&RasHint(f,now) is {} hint){if(!camp)BeginProbe(hint,now);return;}
   if(!f.LinkValid||f.SlotCorrections>1||f.ColorCode is <0 or >15||!Compatible(f))return;
   if(IsProbe){ObserveVoice(f,now);return;}
@@ -115,6 +116,8 @@ internal sealed class LcnSurvey
   }
   if(choice!=null&&!camp)BeginProbe(choice,now);
  }
+ internal const int RasAlohaMin=10;
+ private static bool CleanAloha(DmrObservation f)=>f.DataType==3&&!f.LinkValid&&f.SlotCorrections==0&&f.Payload.Length==24&&(Convert.ToByte(f.Payload[..2],16)&63)==25;
  // An unverified grant counts as a hint only when the identical grant repeats within a few seconds on a clean burst
  // of the control color code; the probe then needs validated voice LC on the candidate to record any evidence.
  private SurveyGrant? RasHint(DmrObservation f,DateTimeOffset now)
@@ -133,9 +136,14 @@ internal sealed class LcnSurvey
  {
   if(f.DataType==3&&f.SlotCorrections<=1&&f.ColorCode is >=0 and <=15){if(f.LinkValid)rasValid++;else rasFailed++;}
   if(f.DataType==-2&&f.LinkValid&&f.SystemType=="DMR Tier III")rasShortLc++;
-  if(rasValid>0||rasShortLc==0||rasFailed<RasFailures)return false;
+  if(CleanAloha(f))rasAloha++;
+  // Dec 12 field (Net 2 / Site 1): an idle RAS control channel may send no decodable Short LC, only a steady stream of
+  // ALOHA CSBKs (opcode 25) on clean bursts. A consistent opcode across many clean bursts is not weak-signal noise.
+  if(rasValid>0||rasShortLc==0&&rasAloha<RasAlohaMin||rasFailed<RasFailures)return false;
   Data.Access=$"RAS suspected at {PlanCsv.MHz(AppliedHz)} MHz ({rasFailed} CRC-failed control CSBKs, {rasShortLc} valid Short LC, no valid CSBK) {now:u}";Dirty=true;
-  if(!rasHints){rasHints=true;Log(now,RasMessage);}Message=RasMessage;return false;
+  if(!rasHints){rasHints=true;Log(now,RasMessage);}Message=RasMessage;
+  if(Phase!="Control"&&!IsProbe){Data.ControlHz=AppliedHz;Data.Roles[AppliedHz]="Control — RAS (CSBKs unverifiable)";Data.ControlColorCode??=f.ColorCode;Phase="Control";lastControl=now;Dirty=true;}
+  return false;
  }
  // Cap+ voice full LC and the rest-signaling Short LC carry the current rest LSN on non-rest repeaters.
  private static int? RestElsewhere(DmrObservation f)=>f.RestChannel is int lsn&&lsn is >=1 and <=16&&(f.SystemType=="Capacity Plus"&&f.DataType is 1 or 2||f.SystemType=="Motorola rest signaling")?lsn:null;

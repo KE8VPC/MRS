@@ -27,6 +27,11 @@ internal static class Test5Tests
   check(afterOne&&ras.Phase=="Tuning probe"&&ras.DesiredHz==tv&&ras.Data.Evidence.Count==evidence&&ras.Data.Observed.Contains(5),"A RAS grant probes only after the same grant repeats on a clean burst, and adds no evidence until validated voice is heard");
   var open=Tier();open.Observe(R(Short(2,5,1),tsc,now));open.Observe(R(Csbk(true),tsc,now));for(int i=0;i<LcnSurvey.RasFailures*2;i++)open.Observe(R(Csbk(false),tsc,now.AddMilliseconds(60*i)));
   check(open.Running&&open.Data.Access.Length==0,"One CRC-valid control CSBK rules out RAS; weak-signal CRC failures alone never flag a site");
+  // Dec 12 field: an idle RAS control channel with no Short LC, only clean ALOHA CSBKs, is still recognised and held.
+  DmrObservation Aloha(){var p=new byte[12];p[0]=25;return new DmrObservation(0,3,1,null,null,false,false,"","CSBK CRC failed"){Payload=Convert.ToHexString(p)};}
+  var quiet=new LcnSurvey();quiet.Configure("DMR:DMR Tier III:Network 2:Site 1",tsc,[tsc,tv]);quiet.Start(now);quiet.Applied(tsc,now);
+  for(int i=0;i<LcnSurvey.RasFailures;i++)quiet.Observe(R(Aloha(),tsc,now.AddMilliseconds(60*i)));
+  check(quiet.Running&&quiet.Phase=="Control"&&quiet.Message==LcnSurvey.RasMessage,"A RAS control channel sending only clean ALOHA CSBKs (no Short LC) is recognised and discovery holds there for grants");
   var weak=Tier();for(int i=0;i<LcnSurvey.RasFailures*2;i++)weak.Observe(R(Csbk(false),tsc,now.AddMilliseconds(60*i)));check(weak.Running,"CRC failures without a Tier III Short LC are not reported as RAS");
   ras.Start(now.AddSeconds(5));check(ras.Running&&ras.Data.Access.Length==0&&ras.Events.Any(e=>e.Contains("Previously flagged")),"Restarting a RAS-flagged site re-checks it and logs the previous finding");
   // Capacity Plus rest self-identification.
