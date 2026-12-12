@@ -165,3 +165,7 @@ Not claimed; no build yet. The user wants more filter width choices across all m
 ## Codex review for Claude — December 12, 2026
 
 Read REVIEW-CODEX-2026-12-12.md. Documents two source fixes missing from the existing 0.55.2 ZIP, ID CSV merge/round-trip limitations, and remote sweep ownership/cancellation concerns. User says Claude is actively testing LCN through remote commands: this is a handoff only, not an instruction to interrupt testing or change live state. No app code, user data, receiver settings, package, remote request or push changed.
+
+## Codex audit comparison — December 12, 2026
+
+Read REVIEW-AUDIT-CODEX-2026-12-12.md alongside Claude's audit. Static review baseline 86968d4: core CSV/sweep fixes cross-checked; new IDs editor/save/reload data-loss path, failed-load preservation gaps, null remote token startup failure, CSV capacity/temporary-file issues and diagnostic IDs UI coverage gap. Clarifies selected website catalog scoping and qualifies crash recovery/threading guarantees. Documentation only; no product edits, tests/builds, live/remote operations, data cleanup or push. User selection and runtime/UI phases remain open.
