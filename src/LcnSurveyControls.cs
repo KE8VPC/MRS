@@ -93,7 +93,7 @@ public partial class MainWindow
   var now=DateTimeOffset.UtcNow;
   if(surveyCampOwner is {} campOwner&&(campOwner.closing||campOwner.surveyCampWindow!=this))surveyCampOwner=null;
   if(lcnSurvey.Running){if(!rfMode||receiver.IsReplay){StopLcnSurvey("Receiver unavailable; resume when ready");return;}if(lcnSurveyRadio.Error.Length>0){StopLcnSurvey(lcnSurveyRadio.Error);return;}
-   foreach(var r in lcnSurveyRadio.Drain()){lcnSurvey.Observe(r);ObserveIdsFromSurvey(r);}lcnSurvey.Tick(now);
+   foreach(var r in lcnSurveyRadio.Drain()){lcnSurvey.Observe(r);ObserveIdsFromSurvey(r);ObserveDmrDiagnostics(r);}lcnSurvey.Tick(now);
    if(lcnSurvey.Phase=="Following")foreach(var pcm in lcnSurveyRadio.DrainAudio())engine.FeedStereo(VoiceAudioGain.Apply(pcm,digitalGainDb),true);else lcnSurveyRadio.DrainAudio();
    // Enable voice decoding only after matching identity; changing target epoch discards pre-confirmation audio.
    if(lcnSurvey.Phase=="Following"&&surveyAudioGeneration!=lcnSurvey.Generation){surveyAudioGeneration=lcnSurvey.Generation;lcnSurveyRadio.Tune(lcnSurvey.AppliedHz,lcnSurvey.PendingSlot);}
