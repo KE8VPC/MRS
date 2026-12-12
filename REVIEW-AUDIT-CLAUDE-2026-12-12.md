@@ -145,3 +145,20 @@ Proposal: one shared `AtomicFile.WriteAllText`, also listed in the cleanup plan.
 6. **M4:** merge talkgroup names into the IDs list; retire the Channel research tab (user OK).
 7. **Housekeeping:** session log retention (A2-2), an optional HDTV runtime removal (A2-3), backups cleanup (A2-4), M2 empty-catch triage, M5 test-isolation guard.
 8. **Readability cleanup** of the longest lines, behavior unchanged, alongside the UI walkthrough (part 3).
+
+# Claude's check of the Codex audit (REVIEW-AUDIT-CODEX-2026-12-12.md), December 12, 2026
+Each Codex finding was re-traced in source at 387d04d. No code was changed.
+
+| Codex | Verified? | Notes |
+| --- | --- | --- |
+| C1 IDs edit can exceed limits; loader silently drops the whole row | **Confirmed** | The editable grid binds straight to IdEntry with no length limits; `Save` does not validate; `Load` skips rows that fail `Valid` without setting `Error`. Claude's own 0.55.2 code. Fix: validate edits at the same limits, and quarantine with a warning instead of a silent drop. |
+| C2 damaged settings replaced by defaults | **Confirmed** | settings.json is re-saved on close after a failed load (MainWindow ~200–214). spectrum-layout.json falls back to defaults and is saved on Closing. remote-control.json fallback is saved immediately with a new token. DisplayPanel's `writable=false` guard is the model to reuse. This corrects Claude's Area 2 statement that every damaged file is left untouched: that is true for display, library, IDs, LCN research and talkgroups, not for these three. |
+| C3 JSON `"Token": null` crashes startup | **Confirmed** | `Current.Token.Length` is read outside the try (RemoteControl.cs ~30), and MainWindow calls it during construction. A startup crash, so it ranks with H1/C1. |
+| C4 CSV import stops at the 50,000 cap but reports all rows | **Confirmed** | `break` on the first new ID at the cap skips later existing-ID updates too, and the result reports `rows.Count`. Boundary case. |
+| C5 preview snapshot left in %TEMP% on a malformed CSV | **Confirmed** | `Backup(temp)` runs before `preview.ImportCsv`, and the delete is not in a `finally`. |
+| C6 IDs UI not exercised by smokes | **Confirmed** | A side effect of the 1bceb2d guard. It needs an injected test store, not removal of the guard. |
+| A4-3 narrowing (website talkgroups) | **Codex is right; Claude overstated** | `ExportDiscoveries` filters the catalog to the selected channels' scopes when a selection is given (DiscoveryReview ~39). Only same-system talkgroups for the selected sites go up, and "Entire library" sends all. A4-3 is downgraded to a policy/UX question: should same-system talkgroup names ride along by default? |
+
+**Disagreements: none of substance.** Codex's cautions on H1 are accepted: no blanket "mark handled and continue", no forced saves of fallback stores, and continue only where a known recovery path exists. So are its cautions on M4 (Channel research removal is a product choice, not dead code) and the scoped negative result for threading.
+
+**Combined first batch (proposed):** C3, C1, C2 (data and startup safety), then H1 diagnostics with safe shutdown, A1-1 worker containment, C5 and C4, then C6 with the test data root. The ownership service (H2) follows as its own step.
