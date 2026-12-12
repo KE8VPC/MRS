@@ -157,9 +157,8 @@ public partial class MainWindow
     {
         if(!ActivityLive||receiver.WorkerId==0||!receiver.CanTune(preset.Hz))
             throw new IOException("Start a live SDR that covers the selected frequency.");
-        if(weatherTuneBusy||weakTxHandoff||weakTransmitWindow!=null||txIndicatorActive||
-            activity.Running||FolderRunning||trunkRadio.Running||dmrTrunkRadio.Running||
-            lcnSurvey.Running||surveyTuneBusy||fleetOwner!=null||dmrFleetOwner!=null||
+        // Audit H2: the shared task check also covers camping for another receiver's discovery and remote sweeps.
+        if(weatherTuneBusy||ExclusiveTask()!=null||BackgroundTask()!=null||
             receiver.IsRecording||FinishRecordButton.IsEnabled||automaticIq.Armed||automaticAudio.Armed||hdListening||tvActive)
             throw new IOException("The receiver is busy. Stop scanning, following, recording or transmitting before tuning.");
     }

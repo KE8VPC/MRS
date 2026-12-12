@@ -31,7 +31,7 @@ public partial class MainWindow
  // Codex review Dec 12 #3: a sweep gives way. Anything else that takes this receiver cancels it, and the sweep
  // re-checks ownership before every retune and before accepting spectrum samples.
  internal void CancelSweep(string reason){if(remoteSweep.Running&&!sweepTuning&&!(remoteSweep.Stop?.IsCancellationRequested??true)){remoteSweep.Reason=reason;remoteSweep.Stop!.Cancel();}}
- private string? SweepConflict()=>closing?"window closing":!rfMode||receiver.IsReplay?"receiver stopped":lcnSurvey.Running||surveyTuneBusy?"LCN discovery started":surveyCampOwner!=null?"assigned as a camping receiver":trunkRadio.Running||dmrTrunkRadio.Running?"trunk following started":fleetOwner!=null||dmrFleetOwner!=null||fleetVoiceBusy||dmrFleetVoiceBusy?"assigned to a voice pool":activity.Running?"scanner started":FolderRunning?"folder scan started":null;
+ private string? SweepConflict()=>closing?"window closing":!rfMode||receiver.IsReplay?"receiver stopped":ExclusiveTask() is {} owner?owner+" took the receiver":activity.Running?"scanner started":FolderRunning?"folder scan started":null;
  private void RememberP25(PacketObservation p)
  {
   if(!p.IsValidated||p.P25Identity is not {} id)return;if(recentP25.Count>=200)recentP25.RemoveAt(0);

@@ -59,8 +59,8 @@ public partial class MainWindow
   if(surveyCampOwner!=null)throw new IOException("This receiver is camping for LCN discovery on "+surveyCampOwner.fleetProfile.Name+"; stop that discovery first.");
   if(surveyReadOnly)throw new IOException("Research could not be loaded; original file is protected.");if(surveyTuneBusy)throw new IOException("Wait for the current return tune.");if(lcnSurvey.Running)throw new IOException("Discovery is already running; stop before changing settings.");
   if(!rfMode||receiver.IsReplay||receiver.SamplingMode!=0||receiver.AppliedChannel==null)throw new IOException("Start a live quadrature SDR before discovery.");
-  if(fleetProfile.Role=="Trunk voice"||fleetOwner!=null||dmrFleetOwner!=null||fleetVoiceBusy||dmrFleetVoiceBusy)throw new IOException("Use an Independent receiver; this receiver is assigned to a voice pool.");
-  if(trunkRadio.Running||dmrTrunkRadio.Running)throw new IOException("Stop trunk following on this receiver before discovery.");
+  if(fleetProfile.Role=="Trunk voice")throw new IOException("Use an Independent receiver; this receiver is assigned to a voice pool.");
+  if(ExclusiveTask() is {} busy)throw new IOException($"This receiver is busy with {busy}; stop it before discovery.");
   long control=CommercialParseMHz(surveyControl.Text);if(!lcnSurvey.Data.Frequencies.Contains(control)||lcnSurvey.Data.Frequencies.Any(h=>!receiver.CanTune(h)))throw new IOException("Control must be a saved site candidate, and all candidates must fit this receiver's frequency range.");
   lcnSurvey.Data.ControlHz=control;lcnSurvey.Data.Required=(int)(surveyRequired.SelectedItem??3);lcnSurvey.Data.DwellSeconds=(int)(surveyDwell.SelectedItem??4);lcnSurvey.Data.Follow=surveyMode.SelectedIndex==1;lcnSurvey.Data.TryTentative=surveyTentative.IsChecked==true;lcnSurvey.Data.SaveToLibrary=surveyAutoSave.IsChecked==true;lcnSurvey.Data.WaitForEnd=surveyWaitEnd.IsChecked==true;lcnSurvey.Data.FollowSeconds=(int)(surveyEndLimit.SelectedItem??20);lcnSurvey.Data.CampSeconds=(int)(surveyCampSeconds.SelectedItem??45);
   MainWindow? partner=null;
@@ -129,10 +129,7 @@ public partial class MainWindow
  {
   if(closing)return "the window is closing";
   if(!rfMode||receiver.IsReplay||receiver.SamplingMode!=0||receiver.AppliedChannel==null)return "start live quadrature SDR reception on this receiver first";
-  if(fleetOwner!=null||dmrFleetOwner!=null||fleetVoiceBusy||dmrFleetVoiceBusy)return "it is busy with a trunk voice-pool call";
-  if(trunkRadio.Running||dmrTrunkRadio.Running)return "stop trunk following on it first";
-  if(lcnSurvey.Running||surveyTuneBusy)return "it is running its own LCN discovery";
-  if(surveyCampOwner!=null)return "it is already camping for "+surveyCampOwner.fleetProfile.Name;
+  if(ExclusiveTask() is {} busy)return "it is busy with "+busy;
   if(candidates.Any(h=>!receiver.CanTune(h)))return "some candidate frequencies are outside its tuning range";
   return null;
  }
