@@ -59,22 +59,51 @@ internal sealed class IdsBook
  internal int Remove(IEnumerable<IdEntry> entries){lock(gate){int n=0;foreach(var e in entries)if(map.Remove(e.Key))n++;if(n>0){Dirty=true;Version++;}return n;}}
  internal static readonly string[] CsvColumns=["system","kind","id","alias","tags","notes","confidence","first_seen","last_seen","count","frequencies","related"];
  internal void ExportCsv(string path,IEnumerable<IdEntry> entries)=>PlanCsv.Write(path,entries.Select(e=>new Dictionary<string,string>{{"system",e.System},{"kind",e.Kind},{"id",e.Id},{"alias",e.Alias},{"tags",e.Tags},{"notes",e.Notes},{"confidence",e.Confidence},{"first_seen",e.First?.ToString("O")??""},{"last_seen",e.Last?.ToString("O")??""},{"count",e.Count.ToString(CultureInfo.InvariantCulture)},{"frequencies",e.Frequencies},{"related",e.Related}}),CsvColumns);
- // CSV import merges: existing aliases/tags/notes are replaced only by non-empty values; counts are kept.
- internal int ImportCsv(string path)
+ // CSV is a names-and-tags exchange format (not a history backup; use Backup / Restore for that).
+ // Codex review Dec 12 #2: the whole file is checked before anything changes; blank fields never erase;
+ // by default an existing non-blank alias/tags/notes/confidence is kept and the difference is reported.
+ internal sealed record ImportConflict(string System,string Kind,string Id,string Field,string Existing,string Incoming);
+ internal sealed record ImportResult(int Rows,int Added,int Filled,ImportConflict[] Conflicts);
+ internal ImportResult ImportCsv(string path,bool replaceConflicts=false)
  {
-  var lines=File.ReadAllLines(path);if(lines.Length==0)return 0;var head=SplitCsv(lines[0]).Select(h=>h.Trim().ToLowerInvariant()).ToArray();int Col(string n)=>Array.IndexOf(head,n);
-  if(Col("system")<0||Col("id")<0)throw new IOException("CSV needs at least system and id columns.");int n=0;
-  foreach(var line in lines.Skip(1)){var c=SplitCsv(line);string V(string name){int i=Col(name);return i>=0&&i<c.Length?c[i]:"";}
-   string kind=V("kind").Length>0?(V("kind").StartsWith("r",StringComparison.OrdinalIgnoreCase)?"Radio":"Talkgroup"):"Talkgroup";if(V("system").Length==0||V("id").Length==0)continue;
-   Label(V("system"),kind,V("id"),Empty(V("alias")),Empty(V("tags")),Empty(V("notes")),Empty(V("confidence")));n++;}
-  return n;
-  static string? Empty(string v)=>v.Length==0?null:v;
+  var records=ReadCsvRecords(File.ReadAllText(path));if(records.Count==0)return new(0,0,0,[]);
+  var head=records[0].Select(h=>h.Trim().ToLowerInvariant()).ToArray();int Col(string n)=>Array.IndexOf(head,n);
+  if(Col("system")<0||Col("id")<0)throw new IOException("CSV needs at least system and id columns; nothing was imported.");
+  var rows=new List<(string System,string Kind,string Id,string Alias,string Tags,string Notes,string Confidence)>();
+  for(int r=1;r<records.Count;r++){var c=records[r];if(c.All(v=>v.Trim().Length==0))continue;string V(string name){int i=Col(name);return i>=0&&i<c.Length?c[i].Trim():"";}
+   string kind=V("kind").StartsWith("r",StringComparison.OrdinalIgnoreCase)?"Radio":"Talkgroup";var row=(V("system"),kind,V("id"),V("alias"),V("tags"),V("notes"),V("confidence"));
+   if(row.Item1.Length is 0 or >200||row.Item3.Length is 0 or >40||row.Item4.Length>200||row.Item5.Length>300||row.Item6.Length>2000||row.Item7.Length>40)throw new IOException($"CSV record {r+1} is missing a system/id or has a field that is too long; nothing was imported.");
+   rows.Add(row);}
+  Load();int added=0,filled=0;var conflicts=new List<ImportConflict>();
+  lock(gate){foreach(var x in rows){string key=Key(x.System,x.Kind,x.Id);if(!map.TryGetValue(key,out var e)){if(map.Count>=MaxEntries)break;e=new(){System=x.System,Kind=x.Kind,Id=x.Id};map[key]=e;added++;}
+    bool any=false;
+    void Merge(string field,string incoming,Func<string> get,Action<string> set){if(incoming.Length==0)return;string old=get();if(old.Length==0){set(incoming);any=true;return;}if(old==incoming)return;if(replaceConflicts){set(incoming);any=true;}else conflicts.Add(new(e.System,e.Kind,e.Id,field,old,incoming));}
+    Merge("alias",x.Alias,()=>e.Alias,v=>e.Alias=v);Merge("tags",x.Tags,()=>e.Tags,v=>e.Tags=v);Merge("notes",x.Notes,()=>e.Notes,v=>e.Notes=v);Merge("confidence",x.Confidence,()=>e.Confidence,v=>e.Confidence=v);
+    if(any)filled++;}
+   Dirty=true;Version++;}
+  return new(rows.Count,added,filled,conflicts.ToArray());
  }
- internal static string[] SplitCsv(string line)
+ // RFC 4180-style records: quoted fields may contain commas, doubled quotes and line breaks.
+ internal static List<string[]> ReadCsvRecords(string text)
  {
-  var cells=new List<string>();var cur=new System.Text.StringBuilder();bool quoted=false;
-  for(int i=0;i<line.Length;i++){char ch=line[i];if(quoted){if(ch=='"'){if(i+1<line.Length&&line[i+1]=='"'){cur.Append('"');i++;}else quoted=false;}else cur.Append(ch);}else if(ch=='"')quoted=true;else if(ch==','){cells.Add(cur.ToString());cur.Clear();}else cur.Append(ch);}
-  cells.Add(cur.ToString());return cells.ToArray();
+  var records=new List<string[]>();var cells=new List<string>();var cur=new System.Text.StringBuilder();bool quoted=false,any=false;
+  for(int i=0;i<text.Length;i++){char ch=text[i];
+   if(quoted){if(ch=='"'){if(i+1<text.Length&&text[i+1]=='"'){cur.Append('"');i++;}else quoted=false;}else cur.Append(ch);continue;}
+   if(ch=='"'){quoted=true;any=true;}else if(ch==','){cells.Add(cur.ToString());cur.Clear();any=true;}
+   else if(ch=='\r'||ch=='\n'){if(ch=='\r'&&i+1<text.Length&&text[i+1]=='\n')i++;cells.Add(cur.ToString());cur.Clear();if(any||cells.Count>1||cells[0].Length>0)records.Add(cells.ToArray());cells.Clear();any=false;}
+   else{cur.Append(ch);any=true;}}
+  if(quoted)throw new IOException("CSV ends inside a quoted field; nothing was imported.");
+  if(any||cur.Length>0){cells.Add(cur.ToString());records.Add(cells.ToArray());}
+  return records;
+ }
+ internal static string[] SplitCsv(string line)=>ReadCsvRecords(line).FirstOrDefault()??[""];
+ // Full backup / restore of everything (history, counts, related IDs), as JSON.
+ internal void Backup(string path){Load();lock(gate)File.WriteAllText(path,JsonSerializer.Serialize(map.Values.ToArray(),new JsonSerializerOptions{WriteIndented=true}));}
+ internal int Restore(string path)
+ {
+  var entries=JsonSerializer.Deserialize<IdEntry[]>(File.ReadAllText(path))??throw new IOException("Empty backup");
+  if(entries.Length>MaxEntries||entries.Any(e=>e==null||!Valid(e)))throw new IOException("Backup is not a valid M.R.S. IDs backup; nothing was changed.");
+  Load();lock(gate){map.Clear();foreach(var e in entries)map[e.Key]=e;Error="";Dirty=true;Version++;}return entries.Length;
  }
  // DSD+ 1.101 DSDPlus.groups / DSDPlus.radios: protocol, networkID, id, priority, override, hits, timestamp, "alias".
  internal static readonly Regex DsdLine=new(@"^\s*([A-Za-z0-9+]+)\s*,\s*([0-9A-Fa-f.\-]+)\s*,\s*([0-9]+)\s*,\s*[^,]*,\s*[^,]*,\s*([0-9]+)\s*,\s*([^,]*),\s*""(.*)""\s*$");

@@ -22,7 +22,7 @@ public partial class MainWindow
   var row=new WrapPanel();top.Children.Add(row);void Text(string t)=>row.Children.Add(new TextBlock{Text=t,Foreground=Brushes.White,VerticalAlignment=VerticalAlignment.Center,Margin=new(4)});
   Text("Search");row.Children.Add(idsFilter);Text("System");row.Children.Add(idsSystem);row.Children.Add(idsKind);
   var actions=new WrapPanel();top.Children.Add(actions);void Button(string name,Action action){var b=new Button{Content=name,Foreground=Brushes.Black,Padding=new(8,4,8,4),Margin=new(0,4,6,4)};actions.Children.Add(b);b.Click+=(_,_)=>{try{action();}catch(Exception ex){idsStatus.Text=ex.Message;}};}
-  Button("Import CSV",ImportIdsCsv);Button("Import DSD+ groups / radios",ImportIdsDsd);Button("Export CSV",ExportIdsCsv);Button("Delete selected",DeleteIds);
+  Button("Import CSV",ImportIdsCsv);Button("Import DSD+ groups / radios",ImportIdsDsd);Button("Export CSV",ExportIdsCsv);Button("Backup all…",BackupIds);Button("Restore backup…",RestoreIds);Button("Delete selected",DeleteIds);
   top.Children.Add(idsStatus);
   top.Children.Add(new TextBlock{Text="Talkgroups and radio IDs are recorded automatically from validated DMR, Capacity Plus, Connect Plus, Tier III, LTR and P25 decodes, grouped by system (the saved site scope without the site). Type an alias, tags, notes or a confidence (Known / Guess) directly in the table. This list stays on this PC: it is never shared, synced or packaged.",Foreground=Brushes.LightSteelBlue,TextWrapping=TextWrapping.Wrap,Margin=new(0,0,0,6)});
   foreach(var (title,path,edit,width) in new[]{("System","System",false,260.0),("Kind","Kind",false,80),("ID","Id",false,90),("Alias","Alias",true,180),("Tags","Tags",true,140),("Confidence","Confidence",true,90),("Notes","Notes",true,220),("Count","Count",false,70),("Last heard","LastHeard",false,130),("Frequencies","Frequencies",false,160),("Related","Related",false,160)})
@@ -56,7 +56,25 @@ public partial class MainWindow
   idsShownVersion=book.Version;int total=book.Entries().Length;idsStatus.Text=(book.Error.Length>0?book.Error+" · ":"")+$"{rows.Length} shown of {total} · {rows.Count(r=>r.Alias.Length>0)} named";
  }
  private string? IdsTargetSystem()=>idsSystem.SelectedItem is string s&&s!=IdsAllSystems?s:null;
- private void ImportIdsCsv(){var d=new Microsoft.Win32.OpenFileDialog{Filter="CSV|*.csv"};if(d.ShowDialog(this)!=true)return;int n=IdsBook.Shared.ImportCsv(d.FileName);IdsBook.Shared.Save();RefreshIds(true);idsStatus.Text=$"Imported {n} rows from {Path.GetFileName(d.FileName)}. "+idsStatus.Text;}
+ private void ImportIdsCsv()
+ {
+  var d=new Microsoft.Win32.OpenFileDialog{Filter="CSV|*.csv"};if(d.ShowDialog(this)!=true)return;var book=IdsBook.Shared;
+  // Dry run on a copy first, so conflicts can be shown before anything changes.
+  string temp=Path.Combine(Path.GetTempPath(),"mrs-ids-preview-"+Guid.NewGuid().ToString("N")+".json");var preview=new IdsBook(temp);book.Backup(temp);var probe=preview.ImportCsv(d.FileName);try{File.Delete(temp);}catch{}
+  bool replace=false;
+  if(probe.Conflicts.Length>0){string list=string.Join("\n",probe.Conflicts.Take(15).Select(c=>$"{c.Kind} {c.Id} {c.Field}: yours \"{c.Existing}\" / file \"{c.Incoming}\""));
+   var answer=MessageBox.Show(this,$"{probe.Conflicts.Length} value(s) in the file differ from names you already have:\n\n{list}{(probe.Conflicts.Length>15?"\n…":"")}\n\nYes = use the file's values, No = keep yours (blank fields are always filled in), Cancel = import nothing.","Import IDs: conflicts",MessageBoxButton.YesNoCancel,MessageBoxImage.Question);
+   if(answer==MessageBoxResult.Cancel)return;replace=answer==MessageBoxResult.Yes;}
+  var r=book.ImportCsv(d.FileName,replace);book.Save();RefreshIds(true);
+  idsStatus.Text=$"Imported {r.Rows} rows from {Path.GetFileName(d.FileName)}: {r.Added} new, {r.Filled} updated"+(r.Conflicts.Length>0?$", {r.Conflicts.Length} conflicts kept as yours":"")+". Counts and history are not changed by CSV import. "+idsStatus.Text;
+ }
+ private void BackupIds(){var d=new Microsoft.Win32.SaveFileDialog{Filter="M.R.S. IDs backup|*.json",FileName=$"mrs-ids-backup-{DateTime.Now:yyyyMMdd-HHmm}.json"};if(d.ShowDialog(this)!=true)return;IdsBook.Shared.Backup(d.FileName);idsStatus.Text="Backup saved with full history. Radio IDs can identify people; keep it private.";}
+ private void RestoreIds()
+ {
+  var d=new Microsoft.Win32.OpenFileDialog{Filter="M.R.S. IDs backup|*.json"};if(d.ShowDialog(this)!=true)return;
+  if(MessageBox.Show(this,"Replace the whole IDs list with this backup? Your current list is saved first as ids.before-restore-<time>.json next to ids.json.","Restore IDs backup",MessageBoxButton.YesNo,MessageBoxImage.Warning)!=MessageBoxResult.Yes)return;
+  IdsBook.Shared.Backup(Path.Combine(dataFolder,$"ids.before-restore-{DateTime.Now:yyyyMMdd-HHmmss}.json"));int n=IdsBook.Shared.Restore(d.FileName);IdsBook.Shared.Save();RefreshIds(true);idsStatus.Text=$"Restored {n} IDs from backup. "+idsStatus.Text;
+ }
  private void ImportIdsDsd()
  {
   var d=new Microsoft.Win32.OpenFileDialog{Filter="DSD+ groups / radios|DSDPlus.groups;DSDPlus.radios|All files|*.*",Multiselect=true};if(d.ShowDialog(this)!=true)return;
