@@ -107,7 +107,7 @@ public partial class MainWindow : Window
                 }
             }
         }
-        catch (Exception ex) { Log("Settings could not be restored: " + ex.Message); }
+        catch (Exception ex) { Log("Settings could not be restored: " + ex.Message + DamagedFiles.Note(DamagedFiles.Preserve(Path.Combine(dataFolder, "settings.json")))); }
         engine.Frame += (values, level) => { lock (frameSync) { audioLevel = level; latestBroadcastAudio = values; if (!rfMode) latest = (values, level, DisplaySettings.Clock, 0); } };
         receiver.Spectrum += values => { lock (frameSync) latest = (values, audioLevel, DisplaySettings.Clock, receiver.AppliedFrequency); };
         receiver.StereoAudio += pcm => { lock(frameSync) latestStereoWaveform = pcm; if((fleetProfile?.Role!="Trunk voice"||fleetPaused)&&!trunkRadio.Running&&!dmrTrunkRadio.Running&&!lcnSurvey.Running&&((!voiceIds.Voice&&!digitalVoice.Enabled)||receiver.AppliedChannel?.Mode!="NFM"))engine.FeedStereo(pcm, receiver.SquelchOpen); };

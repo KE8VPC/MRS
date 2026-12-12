@@ -112,7 +112,7 @@ public partial class MainWindow
             else if (diagnosticWorkspace)
                 spectrumLayout = SpectrumLayout.Defaults() with { Placement = SpectrumPlacements.Tab }; // existing smoke tests expect the original layout
         }
-        catch (Exception ex) { Log("Spectrum layout not restored: " + ex.Message); spectrumLayout = SpectrumLayout.Defaults(); }
+        catch (Exception ex) { Log("Spectrum layout not restored: " + ex.Message + DamagedFiles.Note(DamagedFiles.Preserve(spectrumLayoutPath))); spectrumLayout = SpectrumLayout.Defaults(); }
         Closing += (_, _) => { SaveSpectrumLayout(); if (spectrumWindow != null) { closingSpectrumWindow = true; spectrumWindow.Close(); } };
         PlaceSpectrum();
     }
