@@ -162,6 +162,9 @@ public sealed class DmrPanel : UserControl
 
 
     internal bool Enabled=>pipeline.Enabled;
+    internal CheckBox DecodeToggle=>enable;
+    // Remote-control snapshot of the observation table (newest first).
+    internal object[] RemoteRows()=>rows.OrderByDescending(r=>r.Seen).Take(50).Select(r=>(object)new{mhz=r.MHz,cc=r.CC,protocol=r.Protocol,identity=r.Identity,types=r.SystemTypes,network=r.NetworkIds,site=r.SiteIds,routing=r.Routing,slots=r.Slots,talkgroups=r.Talkgroups,radios=r.Radios,confidence=r.Confidence,count=r.Count,lastSeen=r.LastSeen}).ToArray();
 
 
 

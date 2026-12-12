@@ -29,7 +29,8 @@ public sealed partial class FrequencyLibrary
 
 public sealed partial class FrequencyPanel
 {
- internal void DiscoverFolder(Guid id)
+ // merge: null asks the user; true merges without asking (remote control with merge=yes); false refuses.
+ internal void DiscoverFolder(Guid id,bool? merge=null)
  {
   var store=RequireLibrary();FrequencyItem[] Entries()=>store.ExportDiscoveries([id]).Channels.Where(c=>!c.IsFolder&&c.Protocols.Contains("DMR",StringComparison.OrdinalIgnoreCase)).ToArray();
   var entries=Entries();if(entries.Length==0)throw new IOException("Choose a DMR site or group folder that holds saved DMR entries.");
@@ -37,7 +38,8 @@ public sealed partial class FrequencyPanel
   if(scopes.Length==1&&scopes[0].Length>0){SingleReceiverResearchRequested?.Invoke(scopes[0],entries);return;}
   var (target,problem)=FrequencyLibrary.DmrMergeScope(scopes);if(problem!=null)throw new IOException(problem);
   string list=string.Join("\n",entries.GroupBy(e=>e.SiteScope.Length>0?e.SiteScope:"(no scope)").Select(g=>$"  {g.Count()} × {g.Key}"));
-  var answer=System.Windows.MessageBox.Show(System.Windows.Window.GetWindow(this),$"This folder holds {entries.Length} DMR entries saved under more than one site scope:\n{list}\n\nMerge them into one scope so LCN discovery can treat them as one system?\n  {target}\n\nOnly the saved site scope changes (a note records the old one). Names, frequencies and tags stay. Undo restores it.","Merge into one DMR site",System.Windows.MessageBoxButton.YesNo,System.Windows.MessageBoxImage.Question);
+  if(merge==false)throw new IOException($"This folder holds entries under {scopes.Length} site scopes; merge them into {target} first (remote: merge=yes).");
+  var answer=merge==true?System.Windows.MessageBoxResult.Yes:System.Windows.MessageBox.Show(System.Windows.Window.GetWindow(this),$"This folder holds {entries.Length} DMR entries saved under more than one site scope:\n{list}\n\nMerge them into one scope so LCN discovery can treat them as one system?\n  {target}\n\nOnly the saved site scope changes (a note records the old one). Names, frequencies and tags stay. Undo restores it.","Merge into one DMR site",System.Windows.MessageBoxButton.YesNo,System.Windows.MessageBoxImage.Question);
   if(answer!=System.Windows.MessageBoxResult.Yes)return;
   if(store.MergeDmrScopes(entries.Select(e=>e.Id),target))Rebuild();Notify("Site scopes merged for discovery; Undo restores them.");
   SingleReceiverResearchRequested?.Invoke(target,Entries());

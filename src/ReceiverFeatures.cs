@@ -68,12 +68,21 @@ public partial class MainWindow
         if (!rfMode || receiver.IsReplay || receiver.AppliedFrequency == 0) { Log("Start live SDR reception before recording I/Q."); return; }
         var dialog = new SaveFileDialog { Filter = "M.R.S. I/Q recording|*.mrsiq", FileName = $"MRS-IQ-{workspaceSlot}-{DateTime.Now:yyyyMMdd-HHmmss}.mrsiq", Title = "Record captured RF I/Q" };
         if (dialog.ShowDialog(this) != true) return;
+        if (StartIqRecording(dialog.FileName) is { } problem) Log(problem);
+    }
+    private string lastIqFile = "";
+    // Shared by the Record I/Q button and remote control. Returns a problem message, or null when recording started.
+    private string? StartIqRecording(string file)
+    {
+        if (automaticIq.Armed) return "Disarm automatic I/Q before starting a manual recording.";
+        if (!rfMode || receiver.IsReplay || receiver.AppliedFrequency == 0) return "Start live SDR reception before recording I/Q.";
+        if (receiver.IsRecording) return "An I/Q recording is already running.";
         try
         {
-            receiver.RecordIq(dialog.FileName, new IqMetadata(3, DateTimeOffset.UtcNow, tunedMode == "WFM", activeGain, recoveryPlan?.Identity, tunedMode));
-            IqRecordLabel.Text = "I/Q recording started."; Log("I/Q recording: " + dialog.FileName);
+            receiver.RecordIq(file, new IqMetadata(3, DateTimeOffset.UtcNow, tunedMode == "WFM", activeGain, recoveryPlan?.Identity, tunedMode));
+            lastIqFile = file; IqRecordLabel.Text = "I/Q recording started."; Log("I/Q recording: " + file); return null;
         }
-        catch (Exception ex) { Log("Cannot start I/Q recording: " + ex.Message); }
+        catch (Exception ex) { return "Cannot start I/Q recording: " + ex.Message; }
     }
     private void FinishIq(object sender, RoutedEventArgs e) => receiver.FinishIq();
     private void OpenIq(object sender, RoutedEventArgs e)
