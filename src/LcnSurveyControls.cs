@@ -28,7 +28,7 @@ public partial class MainWindow
   Text("Camping receiver");settings.Children.Add(surveyCampReceiver);Text("Camp seconds");settings.Children.Add(surveyCampSeconds);surveyCampReceiver.DropDownOpened+=(_,_)=>RefreshSurveyCampChoices();RefreshSurveyCampChoices();
   var actions=new WrapPanel();top.Children.Add(actions);void Button(string name,Action action){var b=new Button{Content=name,Foreground=Brushes.Black,Padding=new(8,5,8,5),Margin=new(0,4,6,4)};actions.Children.Add(b);b.Click+=(_,_)=>{try{action();}catch(Exception ex){surveyStatus.Text=ex.Message;}};}
   Button("Start / resume discovery",StartLcnSurvey);Button("Stop / return to control",()=>StopLcnSurvey("Stopped; progress retained",true));
-  Button("Save map to frequencies",()=>{if(surveyReadOnly)throw new IOException(surveyLoadError);FrequencyManager.ApplyLcnSurvey(lcnSurvey.Data,lcnSurvey.Rows(),lcnSurvey.Summary);surveyStatus.Text="Updated existing site entries and mapping status; no new frequencies created.";});
+  Button("Save map to frequencies",()=>{if(surveyReadOnly)throw new IOException(surveyLoadError);FrequencyManager.ApplyLcnSurvey(lcnSurvey.Data,lcnSurvey.Rows(),lcnSurvey.Summary);surveyStatus.Text="Updated existing site entries and mapping status; no new frequencies created.";Log("LCN map saved to frequencies: "+lcnSurvey.Data.Scope+" · "+lcnSurvey.Summary);});
   Button("Use passed map for following",UsePassedSurveyMap);
   Button("Reject selected candidate",()=>{if(surveyGrid.SelectedItem is SurveyRow r&&r.Hz>0){lcnSurvey.Reject(r.Lcn,r.Hz);SaveLcnSurvey();RefreshSurvey();}});
   Button("Export evidence",ExportLcnSurvey);

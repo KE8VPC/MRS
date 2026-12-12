@@ -66,7 +66,10 @@ public sealed partial class FrequencyPanel : UserControl
         toolbar.Children.Add(discoveryPolicy);discoveryPolicy.SelectionChanged+=(_,_)=>{if(!syncingPolicy&&library!=null)Attempt(()=>{library.SetDiscoveryPolicy(discoveryPolicy.SelectedIndex==1);Notify("Auto-save policy saved");});};
         var filter = new StackPanel(); DockPanel.SetDock(filter, Dock.Top); dock.Children.Add(filter);
         filter.Children.Add(new TextBlock { Text = "Search frequencies, names, notes or protocols", Foreground = Brushes.LightSteelBlue, FontSize = 12, TextWrapping = TextWrapping.Wrap }); filter.Children.Add(search);
-        search.TextChanged += (_, _) => {selection.Clear();anchor=null;Rebuild();};
+        // Debounced (0.55.4 field: typing fast into search lost characters while the tree rebuilt on every key).
+        var searchDelay=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(250)};
+        searchDelay.Tick+=(_,_)=>{searchDelay.Stop();selection.Clear();anchor=null;Rebuild();};
+        search.TextChanged += (_, _) => {searchDelay.Stop();searchDelay.Start();};
         var lower = new StackPanel(); var lowerScroll=new ScrollViewer{Content=lower,MaxHeight=220,VerticalScrollBarVisibility=ScrollBarVisibility.Auto}; DockPanel.SetDock(lowerScroll, Dock.Bottom); dock.Children.Add(lowerScroll);
         lower.Children.Add(new Expander{Header="Saved-folder scan controls",Content=ScanControls,IsExpanded=true,Foreground=Brushes.LightSteelBlue});
         lower.Children.Add(new ScrollViewer { Content = details, MaxHeight = 160, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }); lower.Children.Add(status);
