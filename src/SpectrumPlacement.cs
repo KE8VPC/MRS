@@ -215,7 +215,8 @@ public partial class MainWindow
     /// <summary>Moves the one shared spectrum to where the current layout wants it. Replaces BroadcastWorkspace Move()'s re-parenting.</summary>
     private void PlaceSpectrum()
     {
-        if (placingSpectrum || dockTopHost == null) return;
+        // Field 0.55.4 (Dec 12): a placement queued during close ran after the window closed and set Owner on a closed window.
+        if (placingSpectrum || dockTopHost == null || closing) return;
         placingSpectrum = true;
         try
         {
@@ -319,7 +320,7 @@ public partial class MainWindow
         // 0.55.3: when the saved placement is "Window", this runs during startup before the main window is shown,
         // and WPF refuses an Owner that has never been shown (crash at launch). Defer ownership and showing until loaded.
         if (IsLoaded) { window.Owner = this; window.Show(); }
-        else Loaded += (_, _) => { if (ReferenceEquals(spectrumWindow, window)) { window.Owner = this; window.Show(); } };
+        else Loaded += (_, _) => { if (ReferenceEquals(spectrumWindow, window) && !closing) { window.Owner = this; window.Show(); } };
         return spectrumWindowHost;
     }
 
