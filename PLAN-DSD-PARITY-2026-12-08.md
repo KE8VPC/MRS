@@ -95,3 +95,10 @@ The user's goal: M.R.S. should do everything his old DSD+ 1.101 + FMP setup did,
 - IDs list: add a Customer / fleet field for talkgroups; radios inherit a suggested customer from the talkgroups they use (shown as a suggestion until confirmed); radio ID blocks (e.g. 40xx vs 90xx on CC 6 TG 3) shown as a hint, never a conclusion.
 - Monitor system view: group talkgroup checkboxes by customer, so a whole business can be followed or muted at once.
 - Fingerprint matching: weight radio IDs over talkgroups, and match per customer, since a leased system's talkgroups are shared infrastructure.
+
+## Shared talkgroup names are never definitive (user decision, Dec 12)
+- Names shared through bundles or website sync are suggestions, not facts. Corrections may come later from community input.
+- Upload: same-system talkgroup names for the selected sites may be included (Codex A4-3 correction), but they are marked with their confidence/source ("local guess", "known") and never as authoritative.
+- Download/import: incoming names never overwrite local names. They appear as suggestions (with source, date and, later, how many contributors agree) that the user can accept, and a later correction replaces an earlier suggestion.
+- Radio IDs and private notes are never shared (IDs list stays local).
+- Not in audit batch 1; schedule with the label-source consolidation (audit M4).
