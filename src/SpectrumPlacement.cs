@@ -285,7 +285,7 @@ public partial class MainWindow
         spectrumWindowHost = new Grid { Margin = new Thickness(8) };
         var window = new Window
         {
-            Title = $"M.R.S. Spectrum — Receiver {workspaceSlot}", Owner = this, Content = spectrumWindowHost, Width = 900, Height = 560, MinWidth = 520, MinHeight = 320,
+            Title = $"M.R.S. Spectrum — Receiver {workspaceSlot}", Content = spectrumWindowHost, Width = 900, Height = 560, MinWidth = 520, MinHeight = 320,
             Background = new SolidColorBrush(Color.FromRgb(0x10, 0x17, 0x22)), Foreground = new SolidColorBrush(Color.FromRgb(0xE4, 0xED, 0xF8)), FontFamily = FontFamily, FontSize = FontSize,
             ShowInTaskbar = !diagnosticWorkspace, WindowStartupLocation = WindowStartupLocation.Manual, Icon = Icon
         };
@@ -316,7 +316,10 @@ public partial class MainWindow
             Dispatcher.BeginInvoke(new Action(PlaceSpectrum));
         };
         spectrumWindow = window;
-        window.Show();
+        // 0.55.3: when the saved placement is "Window", this runs during startup before the main window is shown,
+        // and WPF refuses an Owner that has never been shown (crash at launch). Defer ownership and showing until loaded.
+        if (IsLoaded) { window.Owner = this; window.Show(); }
+        else Loaded += (_, _) => { if (ReferenceEquals(spectrumWindow, window)) { window.Owner = this; window.Show(); } };
         return spectrumWindowHost;
     }
 
