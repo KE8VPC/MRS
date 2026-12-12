@@ -3,8 +3,8 @@
 December 11, 2026. The user wants Claude to be able to control M.R.S. directly. Computer use cannot attach to the portable exe because it isn't in the Start-menu app list. A Start-menu shortcut was added at %APPDATA%\Microsoft\Windows\Start Menu\Programs\MRS.lnk, but the desktop app did not pick it up without a restart. So a built-in localhost remote control was added. The user also chose shorter version names: 0.55.1, 0.55.2, and so on, replacing "-previewN-testN". Private unsigned evaluation: no push, release, website/API change or signing.
 
 ## Artifact
-- ZIP: `outputs/MRS-0.55.1-win-x64.zip`. 99,597,867 bytes; 623 entries (test5's 621 plus Help/remote-control.md and UPDATE-0.55.1.md).
-- SHA-256: `F9C76192C0D73B8FC52D1044B067806EFE230E30B8636B77FCCC34E5076A2CA6`. Checksums: `outputs/MRS-0.55.1-SHA256SUMS.txt`.
+- ZIP: `outputs/MRS-0.55.1-win-x64.zip`. 99,598,213 bytes; 623 entries (test5's 621 plus Help/remote-control.md and UPDATE-0.55.1.md). UPDATE-*.md and VALIDATION-*.md are now in a `Build Notes` subfolder, not next to MRS.exe (user request); README-PORTABLE.txt points there.
+- SHA-256: `BEDEDBC26B40E977988D1289E1B285AD81CDFC2628F628CE343A8B348C0100B5`. Checksums: `outputs/MRS-0.55.1-SHA256SUMS.txt`.
 - Built from 3e0a9fd. Executable SHA-256 `103DECD36EAE6066C4A874D622FAC7E3D96445FB9AF941E08D1376E22D921A4A`.
 - Scripts: `work/v0551-publish.ps1` (clean, publish to `work/mrs-0551-final`, self-test, six smokes) and `work/v0551-package.ps1` (stage from test5, zip, extract, verify).
 
