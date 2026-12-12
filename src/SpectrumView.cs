@@ -73,6 +73,8 @@ public sealed class SpectrumView : FrameworkElement
     public DisplaySettings Settings => settings;
     internal double VisibleSpan => Span;
     internal int BinCount => current?.Length ?? 0;
+    // Remote sweep: a copy of the averaged RF spectrum with its capture placement.
+    internal (float[] Bins,double Start,double Span,double Usable)? Snapshot()=>rf&&current is {} bins?((float[])bins.Clone(),captureStart,captureSpan,usableSpan):null;
     internal double VisibleCenter => Start + Span / 2;
     internal double CaptureCenter => captureStart + captureSpan / 2;
     internal double FullSpan => Math.Max(1, UsableStart + usableSpan - DisplayStart);

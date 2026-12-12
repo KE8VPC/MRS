@@ -1,0 +1,76 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Media;
+using System.Windows.Threading;
+namespace MRS;
+
+public partial class MainWindow
+{
+ private readonly DataGrid idsGrid=new(){AutoGenerateColumns=false,CanUserAddRows=false,CanUserDeleteRows=false,Background=Brushes.White,Foreground=Brushes.Black,SelectionMode=DataGridSelectionMode.Extended};
+ private readonly TextBox idsFilter=new(){Width=220,ToolTip="Search ID, alias, tags or notes"};private readonly ComboBox idsSystem=new(){Width=330},idsKind=new(){Width=110,ItemsSource=new[]{"All kinds","Talkgroup","Radio"},SelectedIndex=0};
+ private readonly TextBlock idsStatus=new(){Foreground=Brushes.LightSteelBlue,TextWrapping=TextWrapping.Wrap,Margin=new(0,4,0,4)};
+ private TabItem? idsTab;private int idsShownVersion=-1;private bool idsEditing;private static DispatcherTimer? idsSaveTimer;
+ private const string IdsAllSystems="All systems";
+ private void InitializeIds()
+ {
+  var book=IdsBook.Shared;book.Load();
+  var body=new DockPanel{Margin=new(8)};var top=new StackPanel();DockPanel.SetDock(top,Dock.Top);body.Children.Add(top);
+  var row=new WrapPanel();top.Children.Add(row);void Text(string t)=>row.Children.Add(new TextBlock{Text=t,Foreground=Brushes.White,VerticalAlignment=VerticalAlignment.Center,Margin=new(4)});
+  Text("Search");row.Children.Add(idsFilter);Text("System");row.Children.Add(idsSystem);row.Children.Add(idsKind);
+  var actions=new WrapPanel();top.Children.Add(actions);void Button(string name,Action action){var b=new Button{Content=name,Foreground=Brushes.Black,Padding=new(8,4,8,4),Margin=new(0,4,6,4)};actions.Children.Add(b);b.Click+=(_,_)=>{try{action();}catch(Exception ex){idsStatus.Text=ex.Message;}};}
+  Button("Import CSV",ImportIdsCsv);Button("Import DSD+ groups / radios",ImportIdsDsd);Button("Export CSV",ExportIdsCsv);Button("Delete selected",DeleteIds);
+  top.Children.Add(idsStatus);
+  top.Children.Add(new TextBlock{Text="Talkgroups and radio IDs are recorded automatically from validated DMR, Capacity Plus, Connect Plus, Tier III, LTR and P25 decodes, grouped by system (the saved site scope without the site). Type an alias, tags, notes or a confidence (Known / Guess) directly in the table. This list stays on this PC: it is never shared, synced or packaged.",Foreground=Brushes.LightSteelBlue,TextWrapping=TextWrapping.Wrap,Margin=new(0,0,0,6)});
+  foreach(var (title,path,edit,width) in new[]{("System","System",false,260.0),("Kind","Kind",false,80),("ID","Id",false,90),("Alias","Alias",true,180),("Tags","Tags",true,140),("Confidence","Confidence",true,90),("Notes","Notes",true,220),("Count","Count",false,70),("Last heard","LastHeard",false,130),("Frequencies","Frequencies",false,160),("Related","Related",false,160)})
+   idsGrid.Columns.Add(new DataGridTextColumn{Header=title,Binding=new Binding(path){Mode=edit?BindingMode.TwoWay:BindingMode.OneWay,UpdateSourceTrigger=UpdateSourceTrigger.PropertyChanged},IsReadOnly=!edit,Width=width});
+  idsGrid.BeginningEdit+=(_,_)=>idsEditing=true;idsGrid.CellEditEnding+=(_,_)=>{idsEditing=false;Dispatcher.BeginInvoke(()=>{book.Touched();idsShownVersion=book.Version;},DispatcherPriority.Background);};
+  body.Children.Add(idsGrid);
+  idsFilter.TextChanged+=(_,_)=>RefreshIds(true);idsSystem.SelectionChanged+=(_,_)=>RefreshIds(true);idsKind.SelectionChanged+=(_,_)=>RefreshIds(true);
+  idsTab=new(){Header="IDs",Content=body};((TabControl)ProfessionalTab.Content).Items.Add(idsTab);
+  Dmr.Observed+=r=>{if(r.Context.FrequencyHz is long hz&&!r.Context.Replay)book.ObserveDmr(r.Fields,hz,r.Seen,ScopeAt(hz));};
+  if(idsSaveTimer==null){idsSaveTimer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(5)};idsSaveTimer.Tick+=(_,_)=>book.Save();idsSaveTimer.Start();Application.Current.Exit+=(_,_)=>book.Save();}
+  RefreshIds(true);
+ }
+ private readonly Dictionary<long,(string? Scope,DateTimeOffset At)> scopeCache=[];
+ // Saved site scope at a frequency (±1 kHz), cached for a minute. Used to name the system of a decode.
+ private string? ScopeAt(long hz)
+ {
+  var now=DateTimeOffset.UtcNow;if(scopeCache.TryGetValue(hz,out var c)&&(now-c.At).TotalSeconds<60)return c.Scope;
+  string? scope=null;try{scope=FrequencyManager.ScopeAt(hz);}catch{}if(scopeCache.Count>2000)scopeCache.Clear();scopeCache[hz]=(scope,now);return scope;
+ }
+ private void ObserveIdsFromSurvey(DmrReception r){if(r.Context.FrequencyHz is long hz)IdsBook.Shared.ObserveDmr(r.Fields,hz,r.Seen,ScopeAt(hz));}
+ private void RefreshIds(bool force=false)
+ {
+  if(idsTab==null)return;var book=IdsBook.Shared;if(!force&&(idsEditing||book.Version==idsShownVersion||idsTab.IsSelected!=true))return;
+  string? keepSystem=idsSystem.SelectedItem as string;var systems=new[]{IdsAllSystems}.Concat(book.Systems()).ToArray();
+  if(!(idsSystem.ItemsSource is string[] old&&old.SequenceEqual(systems))){idsSystem.ItemsSource=systems;idsSystem.SelectedItem=systems.Contains(keepSystem)?keepSystem:IdsAllSystems;}
+  string q=idsFilter.Text.Trim();string? sys=idsSystem.SelectedItem as string;string kind=idsKind.SelectedItem as string??"All kinds";
+  var rows=book.Entries().Where(e=>(sys is null or IdsAllSystems||e.System.Equals(sys,StringComparison.OrdinalIgnoreCase))&&(kind=="All kinds"||e.Kind==kind)&&(q.Length==0||e.Id.Contains(q,StringComparison.OrdinalIgnoreCase)||e.Alias.Contains(q,StringComparison.OrdinalIgnoreCase)||e.Tags.Contains(q,StringComparison.OrdinalIgnoreCase)||e.Notes.Contains(q,StringComparison.OrdinalIgnoreCase)))
+   .OrderBy(e=>e.System).ThenBy(e=>e.Kind).ThenBy(e=>e.Id.Length).ThenBy(e=>e.Id).Take(5000).ToArray();
+  var selected=idsGrid.SelectedItems.OfType<IdEntry>().Select(e=>e.Key).ToHashSet();idsGrid.ItemsSource=rows;foreach(var r in rows.Where(r=>selected.Contains(r.Key)))idsGrid.SelectedItems.Add(r);
+  idsShownVersion=book.Version;int total=book.Entries().Length;idsStatus.Text=(book.Error.Length>0?book.Error+" · ":"")+$"{rows.Length} shown of {total} · {rows.Count(r=>r.Alias.Length>0)} named";
+ }
+ private string? IdsTargetSystem()=>idsSystem.SelectedItem is string s&&s!=IdsAllSystems?s:null;
+ private void ImportIdsCsv(){var d=new Microsoft.Win32.OpenFileDialog{Filter="CSV|*.csv"};if(d.ShowDialog(this)!=true)return;int n=IdsBook.Shared.ImportCsv(d.FileName);IdsBook.Shared.Save();RefreshIds(true);idsStatus.Text=$"Imported {n} rows from {Path.GetFileName(d.FileName)}. "+idsStatus.Text;}
+ private void ImportIdsDsd()
+ {
+  var d=new Microsoft.Win32.OpenFileDialog{Filter="DSD+ groups / radios|DSDPlus.groups;DSDPlus.radios|All files|*.*",Multiselect=true};if(d.ShowDialog(this)!=true)return;
+  string? target=IdsTargetSystem();int n=0;foreach(var file in d.FileNames)n+=IdsBook.Shared.ImportDsdPlus(file,file.EndsWith(".radios",StringComparison.OrdinalIgnoreCase)?"Radio":"Talkgroup",target);
+  IdsBook.Shared.Save();RefreshIds(true);idsStatus.Text=$"Imported {n} DSD+ records"+(target!=null?" into "+target:" (choose a System first to import into it; otherwise each DSD+ network becomes its own system)")+". "+idsStatus.Text;
+ }
+ private void ExportIdsCsv(){var d=new Microsoft.Win32.SaveFileDialog{Filter="CSV|*.csv",FileName="mrs-ids.csv"};if(d.ShowDialog(this)!=true)return;IdsBook.Shared.ExportCsv(d.FileName,idsGrid.ItemsSource as IEnumerable<IdEntry>??IdsBook.Shared.Entries());idsStatus.Text="Exported the shown rows. Radio IDs can identify people; share with care.";}
+ private void DeleteIds(){var rows=idsGrid.SelectedItems.OfType<IdEntry>().ToArray();if(rows.Length==0)return;if(MessageBox.Show(this,$"Delete {rows.Length} selected ID(s) and their aliases? Undo is not available; Export CSV first if unsure.","Delete IDs",MessageBoxButton.YesNo,MessageBoxImage.Warning)!=MessageBoxResult.Yes)return;IdsBook.Shared.Remove(rows);IdsBook.Shared.Save();RefreshIds(true);}
+ // Alias for a DMR trunk-following talkgroup: the profile label first, then the IDs list for the control frequency's system.
+ private string DmrTgLabel(int tg)
+ {
+  string label=dmrTrunkRadio.Model.Labels.GetValueOrDefault(tg,"");if(label.Length>0)return label;
+  try{long control=CommercialParseMHz(dmrTrunkControl.Text);var scope=ScopeAt(control);if(scope!=null)return IdsBook.Shared.Alias(IdsBook.FromScope(scope),"Talkgroup",tg.ToString(System.Globalization.CultureInfo.InvariantCulture));}catch{}return "";
+ }
+}
+
+public sealed partial class FrequencyPanel
+{
+ internal string? ScopeAt(long hz)=>RequireLibrary().Items.Where(i=>!i.IsFolder&&i.SiteScope.Length>0&&Math.Abs(i.FrequencyHz-hz)<=1000).OrderBy(i=>Math.Abs(i.FrequencyHz-hz)).FirstOrDefault()?.SiteScope;
+}

@@ -93,7 +93,7 @@ public partial class MainWindow
   var now=DateTimeOffset.UtcNow;
   if(surveyCampOwner is {} campOwner&&(campOwner.closing||campOwner.surveyCampWindow!=this))surveyCampOwner=null;
   if(lcnSurvey.Running){if(!rfMode||receiver.IsReplay){StopLcnSurvey("Receiver unavailable; resume when ready");return;}if(lcnSurveyRadio.Error.Length>0){StopLcnSurvey(lcnSurveyRadio.Error);return;}
-   foreach(var r in lcnSurveyRadio.Drain())lcnSurvey.Observe(r);lcnSurvey.Tick(now);
+   foreach(var r in lcnSurveyRadio.Drain()){lcnSurvey.Observe(r);ObserveIdsFromSurvey(r);}lcnSurvey.Tick(now);
    if(lcnSurvey.Phase=="Following")foreach(var pcm in lcnSurveyRadio.DrainAudio())engine.FeedStereo(VoiceAudioGain.Apply(pcm,digitalGainDb),true);else lcnSurveyRadio.DrainAudio();
    // Enable voice decoding only after matching identity; changing target epoch discards pre-confirmation audio.
    if(lcnSurvey.Phase=="Following"&&surveyAudioGeneration!=lcnSurvey.Generation){surveyAudioGeneration=lcnSurvey.Generation;lcnSurveyRadio.Tune(lcnSurvey.AppliedHz,lcnSurvey.PendingSlot);}
@@ -103,11 +103,11 @@ public partial class MainWindow
   if(!lcnSurvey.Running&&surveyCampWindow!=null)ReleaseSurveyCamp();
   if(!lcnSurvey.Running&&surveyCampOwner==null)lcnSurveyRadio.Tune(0);
   if(now>=surveySaveAt){surveySaveAt=now.AddSeconds(1);try{SaveLcnSurvey();}catch(Exception ex){StopLcnSurvey("Progress save failed: "+ex.Message);}}
-  if(now>=surveyUiAt){surveyUiAt=now.AddMilliseconds(500);RefreshSurvey();}
+  if(now>=surveyUiAt){surveyUiAt=now.AddMilliseconds(500);RefreshSurvey();RefreshIds();}
  }
  private int surveyAudioGeneration=-1;
  private void RefreshSurvey(){surveySummary.Text=lcnSurvey.Data.Scope+" · "+lcnSurvey.Summary;surveyStatus.Text=surveyReadOnly?surveyLoadError:lcnSurvey.Phase+" · "+lcnSurvey.Message+(lcnSurvey.Camping?$" · camping receiver {surveyCampWindow?.fleetProfile.Name}: "+(lcnSurvey.CampAppliedHz>0?PlanCsv.MHz(lcnSurvey.CampAppliedHz)+" MHz":"tuning")+(lcnSurvey.CampUnmatched>0?$" · {lcnSurvey.CampUnmatched} unmatched calls":""):surveyCampOwner!=null?" · camping for "+surveyCampOwner.fleetProfile.Name:"");var selected=surveyGrid.SelectedItem as SurveyRow;surveyGrid.ItemsSource=lcnSurvey.Rows();surveyGrid.SelectedItem=surveyGrid.Items.OfType<SurveyRow>().FirstOrDefault(r=>r.Lcn==selected?.Lcn&&r.Hz==selected.Hz);SurveyDetails();}
- private void SurveyDetails(){if(surveyGrid.SelectedItem is SurveyRow r)surveyDetails.Text=string.Join("\n",lcnSurvey.Data.Evidence.Where(e=>e.Lcn==r.Lcn&&e.Hz==r.Hz).OrderByDescending(e=>e.Seen).Take(30).Select(e=>e.Call.StartsWith("rest:")?$"{e.Seen:u} · Rest self-ID · LSN {e.Call.Split(':')[1]} · CC {e.ColorCode}":$"{e.Seen:u} · {e.Result} · slot {e.Slot} · TG {e.Group} · radio {e.Radio} · CC {e.ColorCode} · call {e.Call}"));else surveyDetails.Text=string.Join("\n",lcnSurvey.Events.Reverse().Take(12));}
+ private void SurveyDetails(){if(surveyGrid.SelectedItem is SurveyRow r)surveyDetails.Text=string.Join("\n",lcnSurvey.Data.Evidence.Where(e=>e.Lcn==r.Lcn&&e.Hz==r.Hz).OrderByDescending(e=>e.Seen).Take(30).Select(e=>e.Call.StartsWith("rest")?$"{e.Seen:u} · Rest self-ID · LSN {e.Call.Split(':')[1]} · CC {e.ColorCode}":$"{e.Seen:u} · {e.Result} · slot {e.Slot} · TG {IdsBook.WithAlias(e.Group.ToString(),IdsBook.Shared.Alias(IdsBook.FromScope(lcnSurvey.Data.Scope),"Talkgroup",e.Group.ToString()))} · radio {(e.Radio is uint rid?IdsBook.WithAlias(rid.ToString(),IdsBook.Shared.Alias(IdsBook.FromScope(lcnSurvey.Data.Scope),"Radio",rid.ToString())):"")} · CC {e.ColorCode} · call {e.Call}"));else surveyDetails.Text=string.Join("\n",lcnSurvey.Events.Reverse().Take(12));}
  private void UsePassedSurveyMap(){if(surveyReadOnly)throw new IOException(surveyLoadError);if(lcnSurvey.Running||dmrTrunkRadio.Running)throw new IOException("Stop discovery and following before changing the map.");string type=lcnSurvey.Data.Protocol;if(type is not("Capacity Plus" or "Connect Plus" or "DMR Tier III"))throw new IOException("A supported system type must first be decoded.");var rows=lcnSurvey.Rows().Where(r=>r.Status=="Passed").ToArray();if(rows.Length==0)throw new IOException("No passed mappings yet.");dmrTrunkMaps.Clear();foreach(var r in rows){var e=lcnSurvey.Data.Evidence.Last(e=>e.Lcn==r.Lcn&&e.Hz==r.Hz&&e.Result=="Match");dmrTrunkMaps.Add(new(){Lcn=r.Lcn,FrequencyMHz=r.MHz,Confirmed=true,ColorCode=e.ColorCode,Evidence=$"{r.Calls} separate calls; LCN discovery; "+lcnSurvey.Data.Scope});}dmrTrunkMode.SelectedItem=type;dmrTrunkControl.Text=PlanCsv.MHz(lcnSurvey.Data.ControlHz);dmrTrunkName.Text=lcnSurvey.Data.Scope;dmrTrunkNetwork.Text=SurveyId("Network");dmrTrunkSite.Text=SurveyId("Site");dmrTrunkId=Guid.NewGuid().ToString("N");dmrTrunkAllow.Text=dmrTrunkIgnore.Text=dmrTrunkHold.Text="";lock(dmrTrunkRadio.Sync)dmrTrunkRadio.Model.Labels=[];SaveDmrTrunkProfile();SelectWorkspace(dmrTrunkFollowingTab!);}
  private string SurveyId(string field){var m=System.Text.RegularExpressions.Regex.Match(lcnSurvey.Data.Scope,@"\b"+field+@" (\d+)");return m.Success?m.Groups[1].Value:"";}
  private void EditSurveyCandidates()
@@ -144,7 +144,7 @@ public partial class MainWindow
   if(w.lcnSurveyRadio.Error.Length>0){StopLcnSurvey("Camping receiver: "+w.lcnSurveyRadio.Error);return;}
   long applied=lcnSurvey.CampAppliedHz;
   if(applied>0&&!surveyCampTuneBusy&&w.receiver.AppliedChannel?.Frequency!=applied){StopLcnSurvey("Camping receiver was tuned elsewhere; progress retained");return;}
-  foreach(var r in w.lcnSurveyRadio.Drain())lcnSurvey.ObserveCamp(r);w.lcnSurveyRadio.DrainAudio();
+  foreach(var r in w.lcnSurveyRadio.Drain()){lcnSurvey.ObserveCamp(r);ObserveIdsFromSurvey(r);}w.lcnSurveyRadio.DrainAudio();
   if(!lcnSurvey.Camping)return;
   long want=lcnSurvey.CampTarget(now);
   if(want>0&&want!=lcnSurvey.CampAppliedHz&&!surveyCampTuneBusy)_=TuneSurveyCamp(w,want);

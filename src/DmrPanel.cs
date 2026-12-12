@@ -163,6 +163,8 @@ public sealed class DmrPanel : UserControl
 
     internal bool Enabled=>pipeline.Enabled;
     internal CheckBox DecodeToggle=>enable;
+    // Every drained decode (UI thread); the IDs list records talkgroups and radios from it.
+    internal event Action<DmrReception>? Observed;
     // Remote-control snapshot of the observation table (newest first).
     internal object[] RemoteRows()=>rows.OrderByDescending(r=>r.Seen).Take(50).Select(r=>(object)new{mhz=r.MHz,cc=r.CC,protocol=r.Protocol,identity=r.Identity,types=r.SystemTypes,network=r.NetworkIds,site=r.SiteIds,routing=r.Routing,slots=r.Slots,talkgroups=r.Talkgroups,radios=r.Radios,confidence=r.Confidence,count=r.Count,lastSeen=r.LastSeen}).ToArray();
 
@@ -287,7 +289,7 @@ public sealed class DmrPanel : UserControl
 
             changed=true;
 
-            if(reception.Context.FrequencyHz is not {} hz)continue;var f=reception.Fields;
+            if(reception.Context.FrequencyHz is not {} hz)continue;var f=reception.Fields;Observed?.Invoke(reception);
 
 
 
