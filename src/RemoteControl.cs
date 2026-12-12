@@ -16,21 +16,26 @@ internal sealed class RemoteControlServer
 {
  internal sealed record Settings(bool Enabled=false,int Port=8765,string Token="");
  internal static RemoteControlServer Shared{get;}=new();
- internal static readonly string File=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MRS","remote-control.json");
+ internal static readonly string DefaultFile=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MRS","remote-control.json");
+ internal string File{get;init;}=DefaultFile;
  internal Settings Current{get;private set;}=new();internal string Status{get;private set;}="Remote control off";internal event Action? Changed;
  internal Func<string,string,Dictionary<string,string>,Task<(int Code,object Body)>>? Handler;
  private TcpListener? listener;private CancellationTokenSource? stop;private bool loaded;private bool direct;
  // Self-test only: ephemeral port, in-memory token, handler called without the UI dispatcher; nothing is saved.
  internal int StartForTest(string token,Func<string,string,Dictionary<string,string>,Task<(int,object)>> handler){loaded=true;direct=true;Current=new(true,0,token);Handler=handler;listener=new TcpListener(IPAddress.Loopback,0);listener.Start();stop=new();_=Accept(listener,stop.Token);return ((IPEndPoint)listener.LocalEndpoint).Port;}
  internal void StopForTest()=>Stop("stopped");
+ // Audit batch 1 (Codex C3/C2): every value is validated (a JSON null token used to crash startup), and an
+ // unreadable file is kept as remote-control.damaged-<time>.json before safe defaults (off) are written.
  internal void Load()
  {
-  if(loaded)return;loaded=true;
-  try{if(System.IO.File.Exists(File))Current=JsonSerializer.Deserialize<Settings>(System.IO.File.ReadAllText(File))??new();}catch{Current=new();}
-  if(Current.Token.Length<32||Current.Port is <1024 or >65535)Current=Current with{Token=Current.Token.Length<32?Convert.ToHexString(RandomNumberGenerator.GetBytes(24)):Current.Token,Port=Current.Port is <1024 or >65535?8765:Current.Port};
-  Save();
+  if(loaded)return;loaded=true;bool changed=false;
+  try{if(System.IO.File.Exists(File))Current=JsonSerializer.Deserialize<Settings>(System.IO.File.ReadAllText(File))??new();else changed=true;}
+  catch(Exception ex){Status="Remote control settings could not be read ("+ex.Message+"); remote control is off."+DamagedFiles.Note(DamagedFiles.Preserve(File));Current=new();changed=true;}
+  string token=Current.Token??"";bool tokenOk=token.Length>=32&&token.Length<=256&&token.All(Uri.IsHexDigit);
+  if(!tokenOk||Current.Port is <1024 or >65535){Current=Current with{Token=tokenOk?token:Convert.ToHexString(RandomNumberGenerator.GetBytes(24)),Port=Current.Port is <1024 or >65535?8765:Current.Port};changed=true;}
+  if(changed)Save();
  }
- private void Save(){try{Directory.CreateDirectory(Path.GetDirectoryName(File)!);System.IO.File.WriteAllText(File,JsonSerializer.Serialize(Current,new JsonSerializerOptions{WriteIndented=true}));}catch{}}
+ private void Save(){try{Directory.CreateDirectory(Path.GetDirectoryName(File)!);System.IO.File.WriteAllText(File+".tmp",JsonSerializer.Serialize(Current,new JsonSerializerOptions{WriteIndented=true}));System.IO.File.Move(File+".tmp",File,true);}catch(Exception ex){Status="Remote control settings could not be saved: "+ex.Message;}}
  internal void SetEnabled(bool on){Load();if(Current.Enabled==on&&(listener!=null)==on)return;Current=Current with{Enabled=on};Save();if(on)Start();else Stop("Remote control off");}
  internal void StartIfEnabled(){Load();if(Current.Enabled&&listener==null)Start();}
  private void Start()
