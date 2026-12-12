@@ -4,12 +4,14 @@ using System.Windows;
 namespace MRS;
 public partial class App : Application
 {
+    // Audit M5: smoke runs must not write into the user's real data. Set before any window is created.
+    internal static bool SmokeRun{get;private set;}
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
         CrashGuard.Install(this);
         if(e.Args.Any(argument=>argument.EndsWith("-smoke",StringComparison.Ordinal)))
-            ShutdownMode=ShutdownMode.OnExplicitShutdown;
+        {   SmokeRun=true;ShutdownMode=ShutdownMode.OnExplicitShutdown;}
         if(e.Args.Length==2&&e.Args[0]=="--sstv-wav-check")
         {
             try{File.WriteAllText(Path.Combine(AppContext.BaseDirectory,"sstv-wav-check.txt"),SstvTests.CheckWav(e.Args[1]));Shutdown(0);}

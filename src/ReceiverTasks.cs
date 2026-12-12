@@ -19,4 +19,15 @@ public partial class MainWindow
  // Work that steps the receiver around on its own but gives way when something else takes over.
  internal string? BackgroundTask()=>remoteSweep.Running?"remote sweep":activity.Running?"scanner":FolderRunning?"folder scan":null;
  internal string ReceiverController=>ExclusiveTask()??BackgroundTask()??(rfMode?"manual":"stopped");
+
+ // Audit H2 phase 2: show the owner on screen and log every change of owner, so a takeover or a preempted
+ // background task is visible instead of silent. Start rules are unchanged (each start path already refuses or
+ // stops conflicting work); moving voice-pool eligibility onto these helpers is left for a later, tested batch.
+ private string lastController="";
+ private void TickReceiverController()
+ {
+  string now=ReceiverController;if(now==lastController)return;
+  if(lastController.Length>0)Log($"Receiver control: {lastController} → {now}");lastController=now;
+  ControllerLabel.Text="Receiver: "+now;
+ }
 }

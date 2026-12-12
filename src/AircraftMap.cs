@@ -25,7 +25,7 @@ internal sealed class AircraftMap : UserControl, IDisposable
     private readonly HashSet<string> pending=[];
     private readonly Dictionary<string,DateTime> retry=new();
     private readonly SemaphoreSlim network=new(2);
-    private readonly string cache=System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MRS","MapTiles");
+    private readonly string cache=App.SmokeRun?System.IO.Path.Combine(System.IO.Path.GetTempPath(),"MRS-smoke","MapTiles"):System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MRS","MapTiles");
     private AircraftRow[] points=[];private AircraftRow? selected;
     private double cx=.266,cy=.376;private int zoom=7;private bool fitted,disposed;private Point? drag;
     internal static Point Project(double lat,double lon)=>new((lon+180)/360,(1-Math.Asinh(Math.Tan(Math.Clamp(lat,-85.05112878,85.05112878)*Math.PI/180))/Math.PI)/2);

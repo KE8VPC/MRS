@@ -49,7 +49,7 @@ public partial class MainWindow : Window
         PopulateBandwidth();
         if (diagnostic) dataFolder = diagnosticRoot ?? Path.Combine(AppContext.BaseDirectory, "smoke-profile", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dataFolder);Aviation.ConfigureOfflineDetail(dataFolder);
-        InitializeFilePlans();InitializeTrunkFollowing();InitializeDmrTrunkFollowing();WorkspaceTabs.SelectionChanged+=(_,_)=>{if(WorkspaceTabs.SelectedItem==P25Workspace)visibleDmrFlow=false;else if(WorkspaceTabs.SelectedItem==ProfessionalTab)visibleDmrFlow=true;};InitializeFleet();InitializeCalibration();InitializeAbout();InitializeSiteSaving();InitializeLcnResearch();InitializeLcnSurvey();InitializeIds();InitializeRemoteControl();InitializeMonitoringViews();InitializeRadioData();InitializeAprsInternet();InitializeJs8();InitializeHfReferences();InitializeFoxHunt();InitializeDiscoveryPresets();InitializeAdditionalReceive();Dmr.InitializeDiscovery(Path.Combine(dataFolder,"dmr-discovery-mode.json"));
+        InitializeFilePlans();InitializeTrunkFollowing();InitializeDmrTrunkFollowing();WorkspaceTabs.SelectionChanged+=(_,_)=>{if(WorkspaceTabs.SelectedItem==P25Workspace)visibleDmrFlow=false;else if(WorkspaceTabs.SelectedItem==ProfessionalTab)visibleDmrFlow=true;};InitializeFleet();InitializeCalibration();InitializeAbout();InitializeSiteSaving();InitializeLcnSurvey();InitializeIds();InitializeRemoteControl();InitializeHousekeeping();InitializeTalkgroupNames();InitializeMonitoringViews();InitializeRadioData();InitializeAprsInternet();InitializeJs8();InitializeHfReferences();InitializeFoxHunt();InitializeDiscoveryPresets();InitializeAdditionalReceive();Dmr.InitializeDiscovery(Path.Combine(dataFolder,"dmr-discovery-mode.json"));
         receiver.RawIq+=_=>{if(!receiver.IsReplay){Interlocked.Exchange(ref lastLiveFrame,DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());recoveryHealth.Observe(Environment.TickCount64);}};
         PagingPackets.InitializePagingRules(Path.Combine(dataFolder,"paging-rules.json"));
         P25Systems.Initialize(Path.Combine(dataFolder,"p25-discoveries.json"));
@@ -160,7 +160,7 @@ public partial class MainWindow : Window
         timer.Tick += (_, _) =>
         {
             TickFilePlans();RefreshRxTxIndicator();if(DecoderSetupExpander.IsExpanded)RefreshDecoderSetup();
-            ClockLabel.Text = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd  HH:mm:ss 'UTC'");
+            ClockLabel.Text = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd  HH:mm:ss 'UTC'");TickReceiverController();
             (float[] Values, double Level, double Time, long Center)? frame;
             lock (frameSync) { frame = latest; latest = null; }
             if (frame is { } item && (!rfMode || item.Center == receiver.AppliedFrequency)) { Spectrum.PushAt(item.Values, item.Time); ProcessActivity(item.Values,item.Time); LevelLabel.Text = $"{(rfMode ? "Audio" : "Input")}: {item.Level:F1} dBFS"; }
@@ -175,7 +175,7 @@ public partial class MainWindow : Window
             if (receiver.IsRecording) IqRecordLabel.Text = $"I/Q: {receiver.RecordedBytes / 1000000.0:0.0} MB · approx. {activeRate * 120.0 / 1000000:0} MB/min";
             RefreshPlayback();
             RefreshBroadcast();
-            RefreshPackets();TickTrunk();TickFleet();TickDmrTrunk();TickDmrFleet();TickLcnResearch();TickLcnSurvey();TickCalibration();TickSiteSaving();TickMonitoringViews();TickRadioData();TickAdditionalReceive();TickFoxHunt();
+            RefreshPackets();TickTrunk();TickFleet();TickDmrTrunk();TickDmrFleet();TickLcnSurvey();TickCalibration();TickSiteSaving();TickMonitoringViews();TickRadioData();TickAdditionalReceive();TickFoxHunt();
             Spectrum.Tick();
         };
         timer.Start();

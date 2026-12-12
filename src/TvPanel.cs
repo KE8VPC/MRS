@@ -36,6 +36,17 @@ public sealed class TvPanel : UserControl
         top.Children.Add(new TextBlock{Text="Start the HackRF at 9.6, 19.2 or 20 MS/s. Tune the physical RF channel (not the on-screen virtual channel number). TV uses the full 6 MHz channel directly; the ordinary audio-mode filter does not apply. Capture offset is supported when the entire channel fits.",TextWrapping=TextWrapping.Wrap,Foreground=Brushes.LightSteelBlue,Margin=new Thickness(0,8,0,8)});
         var tuning=new WrapPanel();channel.ItemsSource=Enumerable.Range(2,35).Select(n=>new RfChannel(n,TvCapture.ChannelCenter(n))).ToArray();channel.SelectedIndex=12;tuning.Children.Add(channel);tuning.Children.Add(tune);top.Children.Add(tuning);
         var actions=new WrapPanel{Margin=new Thickness(0,8,0,0)};foreach(var button in new[]{setup,live,file,stop})actions.Children.Add(button);top.Children.Add(actions);
+        // Audit A2-3 (user request): the decoder runtime is large; it can be removed and is reinstalled by setup when needed.
+        var remove=new Button{Content="Remove HDTV runtime (frees disk space)",Margin=new Thickness(0,4,6,4),Padding=new Thickness(8,4,8,4)};actions.Children.Add(remove);
+        remove.Click+=async(_,_)=>{
+            if(cancellation!=null||liveActive){state.Text="Stop TV first.";return;}
+            string root=TvRuntime.Root;if(!Directory.Exists(root)){state.Text="The HDTV runtime is not installed.";return;}
+            if(MessageBox.Show(Window.GetWindow(this),$"Remove the HDTV decoder runtime from\n{root}?\n\nIt is about 2.5 GB. Run setup again if you use HDTV later.","Remove HDTV runtime",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
+            state.Text="Removing HDTV runtime…";remove.IsEnabled=false;
+            try{await Task.Run(()=>Directory.Delete(root,true));state.Text="HDTV runtime removed. Run setup to reinstall it.";}
+            catch(Exception ex){state.Text="Could not remove the HDTV runtime: "+ex.Message;}
+            finally{remove.IsEnabled=true;}
+        };
         top.Children.Add(new TextBlock{Text="One-time decoder setup needs internet and about 1.3 GB of runtime storage, plus download cache. ATSC 3.0 is not supported. Playback opens a separate TV window.",TextWrapping=TextWrapping.Wrap,Foreground=Brushes.LightSteelBlue,FontSize=11,Margin=new Thickness(0,6,0,0)});
         var playback=new WrapPanel{Margin=new Thickness(0,8,0,0)};program.Items.Add(new TvProgram(0,"First available program"));program.SelectedIndex=0;playback.Children.Add(program);foreach(var button in new[]{programs,watch,play})playback.Children.Add(button);top.Children.Add(playback);
         top.Children.Add(state);
