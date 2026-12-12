@@ -326,6 +326,7 @@ public partial class MainWindow : Window
     private int SelectedSampleRate => int.Parse(((ComboBoxItem)SampleRateBox.SelectedItem).Tag.ToString()!, CultureInfo.InvariantCulture);
     private async Task LiveTune(long frequency)
     {
+        CancelSweep("manual tune");
         void Unavailable(string reason) { RtlStatus.Text = "Tune not applied: " + reason; Log(RtlStatus.Text); }
         // Validate before interrupting a scanner or trunk assignment.
         if (receiver.IsReplay) { Unavailable("I/Q replay follows recorded frequencies. Stop replay and start an SDR receiver."); return; }

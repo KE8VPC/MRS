@@ -22,12 +22,16 @@ internal static class RemoteSweepMath
 }
 internal sealed class RemoteSweep
 {
- internal bool Running;internal string Message="Not started";internal int Done,Total;internal double FromMHz,ToMHz;internal CancellationTokenSource? Stop;
+ internal bool Running;internal string Message="Not started";internal string Reason="";internal int Done,Total;internal double FromMHz,ToMHz;internal CancellationTokenSource? Stop;
  internal readonly Dictionary<long,(double Hz,double Snr,double Width,int Hits)> Found=[];
 }
 public partial class MainWindow
 {
- private readonly List<object> recentP25=[];private readonly RemoteSweep remoteSweep=new();
+ private readonly List<object> recentP25=[];private readonly RemoteSweep remoteSweep=new();private bool sweepTuning;
+ // Codex review Dec 12 #3: a sweep gives way. Anything else that takes this receiver cancels it, and the sweep
+ // re-checks ownership before every retune and before accepting spectrum samples.
+ internal void CancelSweep(string reason){if(remoteSweep.Running&&!sweepTuning&&!(remoteSweep.Stop?.IsCancellationRequested??true)){remoteSweep.Reason=reason;remoteSweep.Stop!.Cancel();}}
+ private string? SweepConflict()=>closing?"window closing":!rfMode||receiver.IsReplay?"receiver stopped":lcnSurvey.Running||surveyTuneBusy?"LCN discovery started":surveyCampOwner!=null?"assigned as a camping receiver":trunkRadio.Running||dmrTrunkRadio.Running?"trunk following started":fleetOwner!=null||dmrFleetOwner!=null||fleetVoiceBusy||dmrFleetVoiceBusy?"assigned to a voice pool":activity.Running?"scanner started":FolderRunning?"folder scan started":null;
  private void RememberP25(PacketObservation p)
  {
   if(!p.IsValidated||p.P25Identity is not {} id)return;if(recentP25.Count>=200)recentP25.RemoveAt(0);
@@ -54,13 +58,13 @@ public partial class MainWindow
     var item=FrequencyManager.RemoteAdd((long)Math.Round(mhz*1000000m),q.GetValueOrDefault("name")??"",q.GetValueOrDefault("folder")??"Remote finds",q.GetValueOrDefault("notes")??"",q.GetValueOrDefault("tags")??"",q.GetValueOrDefault("mode")??"NFM",double.TryParse(q.GetValueOrDefault("bandwidth"),NumberStyles.Float,CultureInfo.InvariantCulture,out double bw)?bw:12500);
     return(200,new{added=item.Name,mhz=PlanCsv.MHz(item.FrequencyHz)});}
    case(false,"/sweep"):return(200,SweepState());
-   case(true,"/sweep/stop"):remoteSweep.Stop?.Cancel();return(200,SweepState());
+   case(true,"/sweep/stop"):if(remoteSweep.Running){remoteSweep.Reason="stop requested";remoteSweep.Stop?.Cancel();}return(200,SweepState());
    case(true,"/sweep/start"):{
     if(remoteSweep.Running)return(409,new{error="A sweep is already running; POST /sweep/stop first"});
     if(!double.TryParse(q.GetValueOrDefault("from"),NumberStyles.Float,CultureInfo.InvariantCulture,out double from)||!double.TryParse(q.GetValueOrDefault("to"),NumberStyles.Float,CultureInfo.InvariantCulture,out double to)||from<=0||to<=from||to-from>200)return(400,new{error="from and to (MHz) are required; at most 200 MHz wide"});
     double dwell=double.TryParse(q.GetValueOrDefault("dwell"),NumberStyles.Float,CultureInfo.InvariantCulture,out double d)?Math.Clamp(d,0.5,30):1.5;int passes=int.TryParse(q.GetValueOrDefault("passes"),out int p)?Math.Clamp(p,1,100):2;double minDb=double.TryParse(q.GetValueOrDefault("minDb"),NumberStyles.Float,CultureInfo.InvariantCulture,out double m)?Math.Clamp(m,6,40):12;
     if(!rfMode||receiver.IsReplay||Spectrum.Snapshot() is not {} snap)return(409,new{error="Start a live SDR receiver first"});
-    if(lcnSurvey.Running||surveyCampOwner!=null||trunkRadio.Running||dmrTrunkRadio.Running)return(409,new{error="Stop LCN discovery / trunk following on this receiver first"});
+    if(SweepConflict() is {} busy)return(409,new{error="Receiver is busy: "+busy});
     _=RunSweep(from,to,dwell,passes,minDb,snap.Usable);await Task.Delay(50);return(200,SweepState());}
   }
   return null;
@@ -69,21 +73,23 @@ public partial class MainWindow
   carriers=remoteSweep.Found.Values.OrderBy(c=>c.Hz).Select(c=>{var near=lib.Nearest((long)c.Hz,3000);return new{mhz=PlanCsv.MHz((long)Math.Round(c.Hz/50)*50),snrDb=Math.Round(c.Snr,1),widthKHz=Math.Round(c.Width/1000,1),hits=c.Hits,library=near?.Name??"NEW",scope=near?.SiteScope??""};}).ToArray()};}
  private async Task RunSweep(double from,double to,double dwell,int passes,double minDb,double usable)
  {
-  var s=remoteSweep;s.Running=true;s.Found.Clear();s.FromMHz=from;s.ToMHz=to;s.Stop=new();var token=s.Stop.Token;
+  var s=remoteSweep;s.Running=true;s.Reason="";s.Found.Clear();s.FromMHz=from;s.ToMHz=to;s.Stop=new();var token=s.Stop.Token;
   double step=Math.Max(100000,usable*0.8);var centers=new List<long>();for(double c=from*1e6+step/2;c-step/2<to*1e6;c+=step)centers.Add((long)Math.Round(c/1000)*1000);
   s.Total=centers.Count*passes;s.Done=0;Log($"Remote sweep {from:0.###}-{to:0.###} MHz: {centers.Count} steps x {passes} passes, {dwell:0.#} s dwell");
   try{
    for(int pass=1;pass<=passes;pass++)foreach(long c in centers){
-    token.ThrowIfCancellationRequested();if(!rfMode||receiver.IsReplay||closing)throw new OperationCanceledException("receiver stopped");
-    await LiveTune(c);if(receiver.AppliedChannel?.Frequency!=c){s.Message=$"Tune to {PlanCsv.MHz(c)} MHz not applied: {RtlStatus.Text}";s.Done++;continue;}
+    token.ThrowIfCancellationRequested();if(SweepConflict() is {} busy){s.Reason=busy;throw new OperationCanceledException();}
+    sweepTuning=true;try{await LiveTune(c);}finally{sweepTuning=false;}
+    token.ThrowIfCancellationRequested();if(SweepConflict() is {} busy2){s.Reason=busy2;throw new OperationCanceledException();}
+    if(receiver.AppliedChannel?.Frequency!=c){s.Message=$"Tune to {PlanCsv.MHz(c)} MHz not applied: {RtlStatus.Text}";s.Done++;continue;}
     await Task.Delay(TimeSpan.FromSeconds(0.6),token);
     // Max-hold of the averaged spectrum over the dwell catches short bursts.
     float[]? hold=null;double start=0,span=0,use=usable;var until=DateTime.UtcNow.AddSeconds(dwell);
-    while(DateTime.UtcNow<until){await Task.Delay(150,token);if(Spectrum.Snapshot() is not {} snap)continue;if(hold==null||hold.Length!=snap.Bins.Length||snap.Start!=start){hold=snap.Bins;start=snap.Start;span=snap.Span;use=snap.Usable;}else for(int i=0;i<hold.Length;i++)hold[i]=Math.Max(hold[i],snap.Bins[i]);}
+    while(DateTime.UtcNow<until){await Task.Delay(150,token);if(SweepConflict() is {} busy3){s.Reason=busy3;throw new OperationCanceledException();}if(receiver.AppliedChannel?.Frequency!=c){s.Reason="receiver tuned elsewhere";throw new OperationCanceledException();}if(Spectrum.Snapshot() is not {} snap)continue;if(hold==null||hold.Length!=snap.Bins.Length||snap.Start!=start){hold=snap.Bins;start=snap.Start;span=snap.Span;use=snap.Usable;}else for(int i=0;i<hold.Length;i++)hold[i]=Math.Max(hold[i],snap.Bins[i]);}
     if(hold!=null)foreach(var car in RemoteSweepMath.Carriers(hold,start,span,use,minDb)){long key=(long)Math.Round(car.Hz/5000)*5000;s.Found[key]=s.Found.TryGetValue(key,out var old)?(old.Snr>=car.SnrDb?old.Hz:car.Hz,Math.Max(old.Snr,car.SnrDb),Math.Max(old.Width,car.WidthHz),old.Hits+1):(car.Hz,car.SnrDb,car.WidthHz,1);}
     s.Done++;s.Message=$"Pass {pass}/{passes} · {PlanCsv.MHz(c)} MHz · {s.Found.Count} carriers so far";}
    s.Message=$"Finished: {s.Found.Count} carriers";
-  }catch(Exception ex){s.Message=$"Stopped after {s.Done}/{s.Total} steps: "+(ex is OperationCanceledException?"cancelled":ex.Message);}
+  }catch(Exception ex){s.Message=$"Stopped after {s.Done}/{s.Total} steps: "+(ex is OperationCanceledException?(s.Reason.Length>0?"stopped because "+s.Reason:"cancelled"):ex.Message);}
   finally{s.Running=false;Log("Remote sweep: "+s.Message);}
  }
 }

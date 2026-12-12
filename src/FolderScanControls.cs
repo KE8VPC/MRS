@@ -42,7 +42,7 @@ public partial class MainWindow
                 catch{rejected++;}
             }
             if(valid.Count==0)throw new InvalidOperationException("Folder has no supported channels for this receiver/rate/filter. Check hidden-entry and subfolder options.");
-            StopActivity("Activity discovery stopped for saved-folder scan.");StopFolderScan("Starting folder scan.");
+            CancelSweep("folder scan started");StopActivity("Activity discovery stopped for saved-folder scan.");StopFolderScan("Starting folder scan.");
             folderChannels=valid.ToArray();folderIndex=-1;folderName=folder.Name;
             RfSquelchEnabled.IsChecked=true;
             Log($"Folder scan: {folderName}; {valid.Count} channels, {rejected} unsupported entries skipped. Snapshot uses saved order/mode/filter; protocol labels do not enable decoders.");
