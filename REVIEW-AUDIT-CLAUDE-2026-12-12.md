@@ -73,3 +73,36 @@ Proposal: one shared `AtomicFile.WriteAllText`, also listed in the cleanup plan.
 3. Threading: decoder workers into UI collections; the dispatcher use of each pipeline.
 4. Remote control and sharing surface, re-read end to end.
 5. Then part 3: the UI walkthrough with the user.
+
+# Part 2 (per-area reads), December 12, 2026
+
+## Area 1: Receiver lifecycle (RtlReceiver, HackRfNative, RtlNative, workers)
+**How it works (confirmed by reading).**
+- Each live receiver runs a child worker process (`MRS.exe --hackrf-worker` / RTL worker) and talks to it over stdin/stdout.
+- `Start` launches the worker. The pump reads headers and blocks with timeouts (10 s for the first block, then 5 s). It turns a stall into "Receiver timed out. Check USB…", then kills the worker and raises `Ended`.
+- `Retune` / `SetRate` / `SetGain` are serialized by `commandLock`. They refuse if the worker changed underneath (session check), and each write times out after 2 s.
+- `Stop` sends STOP (HackRF), cancels, kills the worker (RTL), waits for the pump, and resets all applied state.
+- This part is careful and sound.
+
+**Findings**
+- **A1-1 (Medium): child processes can outlive a crash.** If the main MRS process dies (see H1), Windows does not end its children.
+  - The HackRF RX worker's console reader just ends on EOF (HackRfProtocol: `while (ReadLine() != null)`). It does not request a stop, so the worker keeps streaming until a stdout write fails. An orphaned worker can hold the SDR and make the next start fail with "device busy".
+  - The DSD/voice backend (DigitalVoicePipeline), Aviation (AviationPipeline) and HD Radio (HdStreamDecoder) child processes have the same exposure.
+  - The TX paths do stop on EOF (`finally stopped=1`). Good.
+  - **Fix:** put every child process in a Windows Job Object with kill-on-close, so they all end with MRS whatever the cause. Also treat stdin EOF as STOP in the RX worker. Verify: kill MRS from Task Manager while receiving, then restart and check the SDR opens.
+- **A1-2 (Low): `Stop` blocks the UI thread** on `pump.GetAwaiter().GetResult()`. Normally this is short, because the worker is killed first. A hung native read was the reason for the kill, so it is bounded, but a timeout would make it certain.
+- **A1-3 (Info): receiver events fire on the pump thread.** Spectrum, Audio, RawIq, DataSamples, Ended and Status all arrive there. Every UI consumer must marshal to the dispatcher. The ones read (LCN discovery, decoders, Ended handlers) do. Area 3 checks the rest.
+
+## Area 2: Persistence (everything in %LOCALAPPDATA%\MRS)
+**Inventory (user PC, Dec 12):** 127 files in the root and 8 folders.
+- Main files: frequencies.json, ids.json, display.json, spectrum-layout.json, settings.json, talkgroups.json, trunk-following(-p25).json, weak-view.json, weak-tx-station.json, psk-reporter.json, paging-rules.json, p25-discoveries.json (6.2 MB, capped by `P25Catalog.Limit`), 16 monitor-order-N.json, radio-data and weather order files.
+- Folders: lcn-discovery/, ReceiverB/ (its own profile), Receivers/, MapTiles/ (8.5 MB), website-sync/, cleanup-backups/, rtl-v1.3.6-x64/ and Decoders/.
+
+**Loading.** Every startup load read so far is wrapped and validated: display, settings, library, LCN research, IDs, talkgroups, P25 catalog, weak TX station. A damaged file produces a message and the original is left untouched, not a crash. Good.
+
+**Findings**
+- **A2-1 (Medium):** 8 files are written non-atomically (see M1). That includes the P25 talkgroup labels and remote-control.json.
+- **A2-2 (Low): session logs are never pruned.** 52 daily files, 3.9 MB, growing forever. Proposal: keep 90 days, or a size cap, with a setting.
+- **A2-3 (Info, disk): Decoders/ATSC is 2.5 GB in 29,708 files** (HDTV runtime, installed Oct 8). Fine if HDTV is used. Offer a Help/Settings "Remove HDTV runtime (reinstalls on demand)" if not.
+- **A2-4 (Housekeeping): Claude's library-edit backups.** 11 `*.before-claude-*` files from Dec 9–12 sit in the MRS root. Remove them with the user's OK once the library is confirmed good, or move them to cleanup-backups/.
+- **A2-5 (Low):** monitor-order-1..16.json are 16 tiny files for grid column orders. Consolidating them into one file would tidy the folder (cosmetic).
