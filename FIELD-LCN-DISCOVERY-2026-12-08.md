@@ -55,3 +55,8 @@ Decision: do not try to recover or work around the RAS key. The earlier "record 
 ## Dec 10 evening: test5 field check on 451.600
 - DSD+ shows SLC_C_SYS_PARMS Net ID 6 / Site 1.2 / SYS 10A1 / CC 0 with every CSBK CRC ERR. SYS 10A1 = small model, raw net 5, raw site 1, so it is the same site, still on 451.600 (no alternation seen yet).
 - 0.54.0-preview2-test5 single-receiver discovery stopped with the RAS-protected message and no hopping; the LCN table stayed empty and progress was retained. The RAS check is field-verified.
+
+## Dec 11 evening: 0.55.1 remote control and single-receiver Cap+ CC 7
+- Remote control verified live: status, decode toggles, library search, tune 162.400 (WXJ93 back on air, ~73 dB over floor, on frequency), 3 s I/Q record, LCN start/stop. 401 without token. Every command in the Session log.
+- Single-receiver discovery on CC 7: search found the rest on 452.4125 reporting LSN 3 (repeater 2). About a minute later the SAME frequency reported rest LSN 5, then LSN 3 again 26 s later. So Cap+ channel status on a repeater is NOT always a self-ID: a repeater that is not currently rest (hang time / beacon) also sends channel status naming the current rest. The safety net held (rows went to Conflict, nothing passed), but the test5 rule (one status = one self-ID visit) is too loose.
+- Fix planned for 0.55.2: count a self-ID only after a sustained run of the same LSN (e.g. 5+ statuses over 15+ s) with no voice LC or other LSN on that frequency in the window; treat a status naming a different, already-mapped LSN as "rest is elsewhere" (jump), not as evidence; rest evidence alone never creates Conflict.
