@@ -29,19 +29,24 @@ internal static class Test5Tests
   const long r1=452312500,r2=452412500,r3=463600000;
   var cap=new LcnSurvey();cap.Configure("DMR:Capacity Plus:CC 6 group (unverified):Site 1",r3,[r1,r2,r3]);cap.Start(now);cap.Applied(r3,now);
   check(Status(5).RestChannel==5&&LcnSurvey.Role(Status(5)).StartsWith("Rest"),"Synthetic Cap+ channel status carries its own rest LSN");
-  cap.Observe(R(Status(5),r3,now));cap.Observe(R(Status(5),r3,now.AddSeconds(1)));
-  check(cap.Rows().Single(r=>r.Lcn==3&&r.Hz==r3).Status=="Tentative"&&cap.Rows().Single(r=>r.Lcn==3).Calls==1,"One rest self-ID episode (LSN 5 on 463.600) is tentative evidence for repeater 3, counted once per visit");
-  cap.Stop();cap.Start(now.AddSeconds(20));cap.Applied(r3,now.AddSeconds(20));cap.Observe(R(Status(5),r3,now.AddSeconds(21)));
+  void Run(LcnSurvey m,long hz,int lsn,DateTimeOffset from){for(int i=0;i<6;i++)m.Observe(R(Status(lsn),hz,from.AddSeconds(i*3.2)));}
+  cap.Observe(R(Status(5),r3,now));cap.Observe(R(Status(5),r3,now.AddSeconds(1)));cap.Observe(R(Status(3),r3,now.AddSeconds(2)));
+  check(!cap.Data.Evidence.Any(),"Short channel-status reports (a non-rest repeater naming the current rest) are not counted as a self-ID");
+  Run(cap,r3,5,now.AddSeconds(3));
+  check(cap.Rows().Single(r=>r.Lcn==3&&r.Hz==r3).Status=="Tentative"&&cap.Rows().Single(r=>r.Lcn==3).Calls==1,"A sustained run of LSN 5 (5+ reports over 15+ s) on 463.600 is one tentative self-ID for repeater 3, counted once per visit");
+  cap.Stop();cap.Start(now.AddSeconds(30));cap.Applied(r3,now.AddSeconds(30));Run(cap,r3,5,now.AddSeconds(31));
   check(cap.Passed(3)&&cap.RepeaterHz(3)==r3,"A second separate rest self-ID sighting confirms the repeater without needing three calls");
-  cap.Stop();cap.Data.ControlHz=r1;for(int i=0;i<2;i++){var at=now.AddSeconds(40+i*20);cap.Stop();cap.Start(at);cap.Applied(r1,at);cap.Observe(R(Status(1),r1,at.AddSeconds(1)));}
+  cap.Stop();cap.Data.ControlHz=r1;for(int i=0;i<2;i++){var at=now.AddSeconds(60+i*30);cap.Stop();cap.Start(at);cap.Applied(r1,at);Run(cap,r1,1,at.AddSeconds(1));}
   check(cap.Passed(1)&&cap.Phase=="Control"&&cap.AppliedHz==r1,"Rest LSN 1 maps repeater 1 and discovery holds on that rest channel");
-  cap.Observe(R(CapVoice(5),r1,now.AddSeconds(90)));
+  cap.Observe(R(CapVoice(5),r1,now.AddSeconds(130)));
   check(cap.Phase=="Returning"&&cap.DesiredHz==r3&&cap.Events.Last().Contains("LSN 5"),"When the rest moves to a mapped LSN, discovery jumps straight to that repeater instead of searching");
-  cap.Applied(r3,now.AddSeconds(91));cap.Observe(R(CapVoice(7),r3,now.AddSeconds(92)));
+  cap.Applied(r3,now.AddSeconds(131));cap.Observe(R(CapVoice(7),r3,now.AddSeconds(132)));
   check(cap.Running&&cap.DesiredHz==r3&&cap.Events.Any(e=>e.Contains("LSN 7")&&e.Contains("not yet mapped")),"A move to an unmapped LSN is reported instead of guessed");
-  cap.Observe(R(Status(1),r3,now.AddSeconds(93)));check(!cap.Data.Evidence.Any(e=>e.Lcn==1&&e.Hz==r3),"A rest LSN that contradicts an already-mapped repeater is not counted");
+  cap.Observe(R(Status(1),r3,now.AddSeconds(140)));check(!cap.Data.Evidence.Any(e=>e.Lcn==1&&e.Hz==r3)&&cap.DesiredHz==r1&&cap.Phase=="Returning","A status naming an already-mapped repeater elsewhere means the rest is there: discovery jumps instead of counting it");
   cap.Stop();string root=Path.Combine(Path.GetTempPath(),"mrs-test5-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);string file=Path.Combine(root,"cap.json");cap.Save(file);var loaded=new LcnSurvey();loaded.Load(file);
-  check(loaded.Passed(1)&&loaded.Passed(3)&&loaded.Data.Evidence.Any(e=>e.Group==0&&e.Call.StartsWith("rest:")),"Rest self-ID evidence survives save and reload");
+  check(loaded.Passed(1)&&loaded.Passed(3)&&loaded.Data.Evidence.Any(e=>e.Group==0&&e.Call.StartsWith("rest2:")),"Rest self-ID evidence survives save and reload");
+  var legacy=System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file))!;var ev=legacy["Evidence"]!.AsArray();var copy=System.Text.Json.Nodes.JsonNode.Parse(ev[0]!.ToJsonString())!;copy["Call"]="rest:3:1";copy["Hz"]=r2;copy["Lcn"]=2;ev.Add(copy);File.WriteAllText(file,legacy.ToJsonString());var cleaned=new LcnSurvey();cleaned.Load(file);
+  check(!cleaned.Data.Evidence.Any(e=>e.Call.StartsWith("rest:"))&&cleaned.Passed(1),"Older single-status rest evidence is discarded on load; sustained evidence is kept");
   try{Directory.Delete(root,true);}catch{}
  }
  // Group-folder scope merge and DMR library filing by color-code group.
