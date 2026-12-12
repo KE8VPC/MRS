@@ -26,7 +26,7 @@ Snap: signal center (test5) measures the carrier near a spectrum or waterfall cl
 
 ## LCN research
 
-Right-click one saved DMR site folder > Research LCN map. Commercial > Channel research shows its candidate frequencies. Check Control MHz and Start research; keep one receiver decoding control and other receivers decoding the saved voice candidates. No SDR is started, scanned or tuned automatically by this tool.
+Channel research (the older tab) was removed in 0.55.3; use Commercial > LCN discovery (right-click a site or group folder > Discover LCN map).
 
 The tool correlates validated group grants (Tier III/Con+) or CRC-valid Cap+ group status with a matching talkgroup/slot full voice LC within 1.5 seconds. Known network/site mismatches and failed validation are rejected. Rapid repeated packets are counted no more than once per candidate per five seconds. Correlation counts are samples, not proof of independent calls; all associations remain unconfirmed. Competing LCN/frequency associations are marked conflicting. One site is researched per running application session; starting another clears the previous research session, so export CSV first if needed.
 
@@ -34,4 +34,4 @@ Use candidate in DMR map adds an unconfirmed carrier map row; a conflicting cand
 
 ## Single-receiver discovery
 
-Commercial > LCN discovery now provides managed one-receiver probing, persistent per-site research and saved-label/status updates. Right-click a site folder > Discover LCN map (single receiver). See lcn-discovery.md. The older Channel research behavior above remains the passive multi-receiver tool.
+Commercial > LCN discovery now provides managed one-receiver probing, persistent per-site research and saved-label/status updates. Right-click a site folder > Discover LCN map (single receiver). See lcn-discovery.md. Two-receiver discovery (a camping receiver) replaces the older passive Channel research tool.

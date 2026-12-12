@@ -31,3 +31,6 @@ Type straight into **Alias**, **Tags**, **Confidence** (for example *Known* or *
 
 ## Privacy
 The list is stored in `%LOCALAPPDATA%\MRS\ids.json` on this PC only. It is never included in packages, discovery sharing or website sync. Radio IDs can identify people, so take care when exporting.
+
+## Talkgroup names (0.55.3)
+The IDs list is the one place for talkgroup and radio names. Names typed in P25 or Commercial > Talkgroups, or in the P25 activity table, are saved here; names added here appear in those tables. Older talkgroup labels were copied in once without replacing any IDs-list name. Shared names stay suggestions only.

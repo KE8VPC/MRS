@@ -1,6 +1,6 @@
 # P25 and Commercial protocol flows
 
-P25 contains Systems/sites, Trunk following and Talkgroups. Commercial contains DMR/LTR/NXDN, POCSAG/FLEX, its own Trunk following, Talkgroups, Channel research and Signaling/alerts. P25 is a protocol workspace for utilities, public safety and amateur systems alike.
+P25 contains Systems/sites, Trunk following and Talkgroups. Commercial contains DMR/LTR/NXDN, POCSAG/FLEX, its own Trunk following, Talkgroups, LCN discovery, IDs and Signaling/alerts. P25 is a protocol workspace for utilities, public safety and amateur systems alike.
 
 P25 and DMR following have separate decoder models, profile selectors/files, maps, filters, labels, event histories, current-call headers and voice-assignment state. Talkgroup views are scoped by protocol/system; their underlying saved library and receiver definitions remain shared. P25/DMR site auto-save preferences are independent. P25 messages stay in its system/activity/inspector views; DMR traffic stays in Commercial.
 

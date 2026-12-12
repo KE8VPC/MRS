@@ -53,7 +53,7 @@ public partial class MainWindow
  private void ObserveIdsFromSurvey(DmrReception r){if(IdsActive&&r.Context.FrequencyHz is long hz)ids.ObserveDmr(r.Fields,hz,r.Seen,ScopeAt(hz));}
  private void RefreshIds(bool force=false)
  {
-  if(idsTab==null)return;var book=ids;if(!force&&(idsEditing||book.Version==idsShownVersion||idsTab.IsSelected!=true))return;
+  if(idsTab==null)return;SyncTalkgroupNames();var book=ids;if(!force&&(idsEditing||book.Version==idsShownVersion||idsTab.IsSelected!=true))return;
   string? keepSystem=idsSystem.SelectedItem as string;var systems=new[]{IdsAllSystems}.Concat(book.Systems()).ToArray();
   if(!(idsSystem.ItemsSource is string[] old&&old.SequenceEqual(systems))){idsSystem.ItemsSource=systems;idsSystem.SelectedItem=systems.Contains(keepSystem)?keepSystem:IdsAllSystems;}
   string q=idsFilter.Text.Trim();string? sys=idsSystem.SelectedItem as string;string kind=idsKind.SelectedItem as string??"All kinds";
