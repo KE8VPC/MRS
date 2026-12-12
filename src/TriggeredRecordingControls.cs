@@ -51,7 +51,7 @@ public partial class MainWindow
 
         var choose=new Button{Content="Choose recording folder…"};body.Children.Add(choose);
 
-        void Save(){try{File.WriteAllText(settings,JsonSerializer.Serialize(new TriggerPreferences(automaticFolder,automaticOptions,automaticFormat,voxThreshold,voxStereo)));}catch(Exception ex){automaticIqStatus.Text="Settings save failed: "+ex.Message;}}
+        void Save(){try{AtomicFile.WriteAllText(settings,JsonSerializer.Serialize(new TriggerPreferences(automaticFolder,automaticOptions,automaticFormat,voxThreshold,voxStereo)));}catch(Exception ex){automaticIqStatus.Text="Settings save failed: "+ex.Message;}}
 
         choose.Click+=(_,_)=>{if(automaticIq.Armed||automaticAudio.Armed)return;var picker=new Microsoft.Win32.OpenFolderDialog();if(picker.ShowDialog(this)==true){folder.Text=automaticFolder=picker.FolderName;Save();}};
 

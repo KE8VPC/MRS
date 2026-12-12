@@ -41,7 +41,7 @@ public partial class PacketPanel
   var style=new Style(typeof(DataGridRow));Color Background(PacketObservation? p){try{if(p!=null&&weakPreferences?.Highlight(p.Weak) is {} text)return WeakColor(text);}catch{}return Color.FromRgb(246,248,252);}
   style.Setters.Add(new Setter(Control.BackgroundProperty,new Binding{Converter=new WeakValueConverter(v=>new SolidColorBrush(Background(v as PacketObservation)))}));style.Setters.Add(new Setter(Control.ForegroundProperty,new Binding{Converter=new WeakValueConverter(v=>WeakInk(Background(v as PacketObservation)))}));var selected=new Trigger{Property=DataGridRow.IsSelectedProperty,Value=true};selected.Setters.Add(new Setter(Control.BackgroundProperty,new SolidColorBrush(Color.FromRgb(43,98,143))));selected.Setters.Add(new Setter(Control.ForegroundProperty,Brushes.White));style.Triggers.Add(selected);PacketGrid.RowStyle=style;
  }
- private void SaveWeakPreferences(){try{File.WriteAllText(weakPreferencesPath,JsonSerializer.Serialize(weakPreferences,new JsonSerializerOptions{WriteIndented=true}));}catch(Exception ex){MessageBox.Show("Could not save weak-signal preferences: "+ex.Message);}}
+ private void SaveWeakPreferences(){try{AtomicFile.WriteAllText(weakPreferencesPath,JsonSerializer.Serialize(weakPreferences,new JsonSerializerOptions{WriteIndented=true}));}catch(Exception ex){MessageBox.Show("Could not save weak-signal preferences: "+ex.Message);}}
  private void RefreshWeak(){CollectionViewSource.GetDefaultView(rows).Refresh();RefreshWeakStyle();trackingGrid?.Items.Refresh();}
  internal void SetWeakCycleMode(int cycles){WeakSettings.ClearCycles=Math.Clamp(cycles,0,2);cycleGroup=lastCycle=null;}
  internal void BeginWeakCycle(string source,long slot,string mode,long epoch)

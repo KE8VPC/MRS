@@ -21,6 +21,8 @@ internal sealed class RemoteControlServer
  internal Settings Current{get;private set;}=new();internal string Status{get;private set;}="Remote control off";internal event Action? Changed;
  internal Func<string,string,Dictionary<string,string>,Task<(int Code,object Body)>>? Handler;
  private TcpListener? listener;private CancellationTokenSource? stop;private bool loaded;private bool direct;
+ // Audit A4-1: at most 8 requests at once, and a request must arrive within 15 s.
+ private readonly SemaphoreSlim slots=new(8,8);internal const int RequestSeconds=15;
  // Self-test only: ephemeral port, in-memory token, handler called without the UI dispatcher; nothing is saved.
  internal int StartForTest(string token,Func<string,string,Dictionary<string,string>,Task<(int,object)>> handler){loaded=true;direct=true;Current=new(true,0,token);Handler=handler;listener=new TcpListener(IPAddress.Loopback,0);listener.Start();stop=new();_=Accept(listener,stop.Token);return ((IPEndPoint)listener.LocalEndpoint).Port;}
  internal void StopForTest()=>Stop("stopped");
@@ -47,7 +49,9 @@ internal sealed class RemoteControlServer
  private void Stop(string status){try{stop?.Cancel();listener?.Stop();}catch{}listener=null;stop=null;Status=status;Changed?.Invoke();}
  private async Task Accept(TcpListener l,CancellationToken token)
  {
-  while(!token.IsCancellationRequested){TcpClient client;try{client=await l.AcceptTcpClientAsync(token);}catch{return;}_=Serve(client);}
+  while(!token.IsCancellationRequested){TcpClient client;try{client=await l.AcceptTcpClientAsync(token);}catch{return;}
+   if(!slots.Wait(0)){try{client.Close();}catch{}continue;}
+   _=Task.Run(async()=>{try{await Serve(client);}finally{slots.Release();}});}
  }
  internal static bool TokenMatches(string? given,string expected)=>given!=null&&given.Length==expected.Length&&CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(given),Encoding.ASCII.GetBytes(expected));
  internal static Dictionary<string,string> Query(string q)
@@ -58,7 +62,8 @@ internal sealed class RemoteControlServer
  {
   using var c=client;c.ReceiveTimeout=c.SendTimeout=10000;var stream=c.GetStream();int code;object body;
   try{
-   var head=new List<byte>();var one=new byte[1];while(head.Count<16384){int n=await stream.ReadAsync(one);if(n==0)break;head.Add(one[0]);if(head.Count>=4&&head[^4]=='\r'&&head[^3]=='\n'&&head[^2]=='\r'&&head[^1]=='\n')break;}
+   using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(RequestSeconds));
+   var head=new List<byte>();var one=new byte[1];while(head.Count<16384){int n=await stream.ReadAsync(one,deadline.Token);if(n==0)break;head.Add(one[0]);if(head.Count>=4&&head[^4]=='\r'&&head[^3]=='\n'&&head[^2]=='\r'&&head[^1]=='\n')break;}
    var lines=Encoding.ASCII.GetString(head.ToArray()).Split("\r\n");var first=lines[0].Split(' ');
    var headers=lines.Skip(1).Where(l=>l.Contains(':')).ToDictionary(l=>l[..l.IndexOf(':')].Trim(),l=>l[(l.IndexOf(':')+1)..].Trim(),StringComparer.OrdinalIgnoreCase);
    if(first.Length<2){code=400;body=new{error="Bad request"};}

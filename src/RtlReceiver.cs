@@ -389,7 +389,9 @@ internal sealed class RtlReceiver : IDisposable
         cancellation?.Cancel();
         // Kill only this owned worker. OS teardown releases USB resources even if the native read hung.
         try { if (!IsHackRf && process is { HasExited: false }) process.Kill(true); } catch (InvalidOperationException) { }
-        pump?.GetAwaiter().GetResult();
+        // Audit A1-2: the worker has been told to stop (and killed for RTL); never block the UI indefinitely waiting for it.
+        try { if (pump != null && !pump.Wait(TimeSpan.FromSeconds(5))) CrashGuard.Write(new TimeoutException("Receiver pump did not finish within 5 s of Stop; continuing."), "Receiver stop", CrashFolder); }
+        catch (AggregateException) { }
         pump = null; process?.Dispose(); process = null;
         cancellation?.Dispose(); cancellation = null;
         FinishIq(); IsReplay = false; ReplayPaused = false; ReplayFinished = false; ReplayReady = false;
