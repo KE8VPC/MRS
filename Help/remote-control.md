@@ -25,6 +25,13 @@ Choose the receiver with `receiver=A` (the slot or name). The main window is use
 | `POST /iq/start?seconds=20&label=test` | Record I/Q into the `iq` folder next to MRS.exe. Optional automatic stop after up to 600 s. |
 | `POST /iq/stop` | Finish the I/Q recording |
 | `POST /close?receiver=B` | Close a receiver window normally |
+| `GET /p25` | Recent validated P25 identities (NAC, WACN-system, RFSS, site), grants with aliases, and the P25 talkgroup history |
+| `GET /ids?system=&kind=&q=` | The IDs list (talkgroups and radios), filtered |
+| `POST /ids/label?system=...&kind=Talkgroup&id=91&alias=Maintenance&tags=&notes=&confidence=Known` | Name or tag an ID |
+| `POST /library/add?mhz=453.0125&name=&folder=Remote finds&notes=&tags=` | Add a saved frequency. The folder can be a path or a unique name; a new top-level folder is created otherwise. Undo removes it. |
+| `POST /sweep/start?from=450&to=470&dwell=1.5&passes=2&minDb=12` | Step the receiver across a band and record active carriers. It runs in the background. |
+| `GET /sweep` | Sweep progress, plus carriers matched against the library (or `NEW`) |
+| `POST /sweep/stop` | Stop a sweep |
 
 PowerShell example:
 ```

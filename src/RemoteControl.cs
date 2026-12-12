@@ -100,12 +100,13 @@ public partial class MainWindow
  private static bool On(string v)=>v.ToLowerInvariant() is "1" or "on" or "yes" or "true";
  private static async Task<(int,object)> RemoteHandle(string method,string path,Dictionary<string,string> q)
  {
-  if(path is "" or "/help")return(200,new{commands=new[]{"GET /status","GET /log?receiver=A&lines=80","GET /diagnostics?receiver=A&lines=80","GET /lcn?receiver=A","GET /library?q=451.6","POST /tune?receiver=A&mhz=451.6","POST /decode?receiver=A&dmr=on&cw=on&voice=off|dmr|nxdn48|nxdn96","POST /lcn/start?receiver=A&folder=DMR/Capacity Plus/CC 7 group&camp=B&campSeconds=45&merge=yes","POST /lcn/stop?receiver=A","POST /iq/start?receiver=A&seconds=20&label=name","POST /iq/stop?receiver=A","POST /close?receiver=B"},header="X-MRS-Token from remote-control.json"});
+  if(path is "" or "/help")return(200,new{commands=new[]{"GET /status","GET /log?receiver=A&lines=80","GET /diagnostics?receiver=A&lines=80","GET /lcn?receiver=A","GET /library?q=451.6","POST /tune?receiver=A&mhz=451.6","POST /decode?receiver=A&dmr=on&cw=on&voice=off|dmr|nxdn48|nxdn96","POST /lcn/start?receiver=A&folder=DMR/Capacity Plus/CC 7 group&camp=B&campSeconds=45&merge=yes","POST /lcn/stop?receiver=A","POST /iq/start?receiver=A&seconds=20&label=name","POST /iq/stop?receiver=A","POST /close?receiver=B","GET /p25?receiver=A","GET /ids?system=&kind=Talkgroup&q=","POST /ids/label?system=...&kind=Talkgroup&id=91&alias=Maintenance&tags=&notes=&confidence=Known","POST /library/add?mhz=453.0125&name=&folder=Remote finds&notes=&tags=","POST /sweep/start?receiver=A&from=450&to=470&dwell=1.5&passes=2&minDb=12","GET /sweep?receiver=A","POST /sweep/stop?receiver=A"},header="X-MRS-Token from remote-control.json"});
   if(path=="/status"&&method=="GET")return(200,new{version=typeof(MainWindow).Assembly.GetName().Version?.ToString(),receivers=RemoteWindows().Select(w=>w.RemoteState()).ToArray()});
   var w=RemoteWindow(q);if(w==null)return(404,new{error="Receiver not found",receivers=RemoteWindows().Select(x=>x.fleetProfile.Name).ToArray()});
   bool post=method=="POST";if(!post&&method!="GET")return(405,new{error="Use GET or POST"});
   if(post)w.Log($"Remote control: {path} "+string.Join(" ",q.Where(p=>!p.Key.Equals("receiver",StringComparison.OrdinalIgnoreCase)).Select(p=>p.Key+"="+p.Value)));
   try{
+   if(await w.RemoteExtra(post,path,q) is {} extra)return extra;
    switch(post,path){
     case(false,"/log"):return(200,new{receiver=w.fleetProfile.Name,log=Tail(w.LogBox.Text,int.TryParse(q.GetValueOrDefault("lines"),out int l)?l:80)});
     case(false,"/diagnostics"):return(200,new{receiver=w.fleetProfile.Name,digital=w.digitalStatus.Text,diagnostics=Tail(w.digitalVoice.Diagnostics,int.TryParse(q.GetValueOrDefault("lines"),out int d)?d:80),dmr=w.Dmr.RemoteRows()});
