@@ -83,3 +83,9 @@ The user's goal: M.R.S. should do everything his old DSD+ 1.101 + FMP setup did,
 - User captured NXDN96 on 464.600 (weak, ~5 dB SNR): RAN 33, RTCH/RDCH with SCCH frames and Type-D messages "Busy Repeater - Area 1; Go to Repeater 18; Home Repeater 8; Channel Update CH 18 TGT 1886". The voice decoder reported "Channel not found in import file": it needs a repeater-number-to-frequency map.
 - Same idea as DMR LCN discovery: the home repeater announces its own number (464.600 = repeater 8) and go-to messages name other repeaters; a camping receiver can match the moved call. Add NXDN Type-D to the discovery engine and site inventory, and feed the map to the voice decoder.
 - FCC: the only active Ohio trunked license for 464.600 found was WNVD658, Sound Systems Inc. (Bellevue, Sandusky County), one of 8 single-frequency trunked licenses held by that dealer; consistent with a distributed multi-site network but unverified (about 120 km away, matching the weak signal).
+
+## ID fingerprint matching for unknown signals (user idea, Dec 12)
+- When an unknown or weak signal decodes validated IDs, score it against saved systems using the IDs list: color code (weak evidence alone), number of distinct matching radio IDs weighted by rarity, talkgroups, timing (same TG active at the same moment = linked/multi-site; alternating = roaming), and DMR BS vs MS sync (radio-sourced bursts).
+- Classify the suggestion: repeater input (mobile bursts carrying a system's radios, often +/-5 MHz on UHF), another site of the same system, a roaming radio, or talkaround (mobile bursts with no repeater).
+- Only CRC/FEC-valid bursts count; garbled IDs never match. Suggestions only, e.g. "Likely input of CC 6 Radio Hospital (radios 4040, 4076; mobile bursts) - confirm?"; filed into the library only when the user confirms. Never auto-merged.
+- Queued for the next batch (user approved Dec 12), after the IDs list (0.55.2).
