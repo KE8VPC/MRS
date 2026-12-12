@@ -7,6 +7,11 @@ public partial class MainWindow
 {
  internal async Task RenderLcnSurveySmoke()
  {
+  // Audit C6: the real IDs tab is built in diagnostic workspaces and reads/writes only its own isolated list.
+  if(idsTab==null||ReferenceEquals(ids,IdsBook.Shared)||!Path.GetFullPath(ids.FilePath).StartsWith(Path.GetFullPath(dataFolder),StringComparison.OrdinalIgnoreCase))throw new IOException("IDs smoke: diagnostic workspace is not using an isolated IDs list");
+  var smokeId=ids.Label("DMR · Smoke system","Talkgroup","42","Smoke alias");SelectWorkspace(idsTab);RefreshIds(true);UpdateLayout();
+  if(!(idsGrid.ItemsSource is IEnumerable<IdEntry> shown&&shown.Any(e=>e.Id=="42")))throw new IOException("IDs smoke: labeled talkgroup is not shown in the IDs table");
+  smokeId.Alias="Edited in table";ids.Touched();ids.Save();if(new IdsBook(ids.FilePath).Alias("DMR · Smoke system","Talkgroup","42")!="Edited in table")throw new IOException("IDs smoke: table edit did not persist");
   async Task Wait(Func<bool> condition){for(int i=0;i<700&&!condition();i++)await Task.Delay(10);if(!condition())throw new IOException("Survey smoke timed out: "+lcnSurvey.Phase+" / "+lcnSurvey.Message);}
   const long control=451600000,voice=461800000;string scope="DMR:DMR Tier III:Network 5:Site 1";
   Stop();var original=fleetProfile;MainWindow? second=null;

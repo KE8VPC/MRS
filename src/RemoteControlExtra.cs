@@ -36,23 +36,23 @@ public partial class MainWindow
  {
   if(!p.IsValidated||p.P25Identity is not {} id)return;if(recentP25.Count>=200)recentP25.RemoveAt(0);
   recentP25.Add(new{utc=p.ObservedUtc.ToString("HH:mm:ss"),mhz=p.FrequencyHz is long hz?PlanCsv.MHz(hz):"",system=IdsBook.P25System(id),nac=id.Nac.ToString("X3"),wacn=id.Wacn?.ToString("X5"),systemId=id.SystemId?.ToString("X3"),rfss=id.RfssId,site=id.SiteId,kind=p.Kind,
-   grants=(p.P25Assignments??[]).Select(a=>new{tg=a.TalkgroupId,tgAlias=IdsBook.Shared.Alias(IdsBook.P25System(id),"Talkgroup",a.TalkgroupId.ToString(CultureInfo.InvariantCulture)),radio=a.SourceRadioId,channelMHz=a.Channel.DownlinkHz is long c&&c>0?PlanCsv.MHz(c):""}).ToArray(),
+   grants=(p.P25Assignments??[]).Select(a=>new{tg=a.TalkgroupId,tgAlias=ids.Alias(IdsBook.P25System(id),"Talkgroup",a.TalkgroupId.ToString(CultureInfo.InvariantCulture)),radio=a.SourceRadioId,channelMHz=a.Channel.DownlinkHz is long c&&c>0?PlanCsv.MHz(c):""}).ToArray(),
    info=p.Information.Length>200?p.Information[..200]:p.Information});
  }
  private async Task<(int,object)?> RemoteExtra(bool post,string path,Dictionary<string,string> q)
  {
   switch(post,path){
    case(false,"/p25"):{
-    var tgs=talkgroupRows.OrderByDescending(r=>r.Seen).Take(int.TryParse(q.GetValueOrDefault("limit"),out int l)?Math.Clamp(l,1,500):50).Select(r=>new{system=P25TalkgroupHistory.Display(r),talkgroup=r.Talkgroup,label=r.Label,alias=r.System.StartsWith("P25:",StringComparison.OrdinalIgnoreCase)&&r.Wacn is int wa&&r.SystemId is int si?IdsBook.Shared.Alias($"P25 · {wa:X5}-{si:X3}","Talkgroup",r.Talkgroup.ToString(CultureInfo.InvariantCulture)):"",count=r.Count,seenUtc=r.Seen}).ToArray();
+    var tgs=talkgroupRows.OrderByDescending(r=>r.Seen).Take(int.TryParse(q.GetValueOrDefault("limit"),out int l)?Math.Clamp(l,1,500):50).Select(r=>new{system=P25TalkgroupHistory.Display(r),talkgroup=r.Talkgroup,label=r.Label,alias=r.System.StartsWith("P25:",StringComparison.OrdinalIgnoreCase)&&r.Wacn is int wa&&r.SystemId is int si?ids.Alias($"P25 · {wa:X5}-{si:X3}","Talkgroup",r.Talkgroup.ToString(CultureInfo.InvariantCulture)):"",count=r.Count,seenUtc=r.Seen}).ToArray();
     return(200,new{receiver=fleetProfile.Name,recent=recentP25.AsEnumerable().Reverse().Take(60).ToArray(),talkgroups=tgs});}
    case(false,"/ids"):{
     string sys=q.GetValueOrDefault("system")??"",kind=q.GetValueOrDefault("kind")??"",text=q.GetValueOrDefault("q")??"";
-    var rows=IdsBook.Shared.Entries().Where(e=>(sys.Length==0||e.System.Contains(sys,StringComparison.OrdinalIgnoreCase))&&(kind.Length==0||e.Kind.StartsWith(kind,StringComparison.OrdinalIgnoreCase))&&(text.Length==0||e.Id==text||e.Alias.Contains(text,StringComparison.OrdinalIgnoreCase)||e.Tags.Contains(text,StringComparison.OrdinalIgnoreCase)))
+    var rows=ids.Entries().Where(e=>(sys.Length==0||e.System.Contains(sys,StringComparison.OrdinalIgnoreCase))&&(kind.Length==0||e.Kind.StartsWith(kind,StringComparison.OrdinalIgnoreCase))&&(text.Length==0||e.Id==text||e.Alias.Contains(text,StringComparison.OrdinalIgnoreCase)||e.Tags.Contains(text,StringComparison.OrdinalIgnoreCase)))
      .OrderByDescending(e=>e.Last).Take(int.TryParse(q.GetValueOrDefault("limit"),out int l)?Math.Clamp(l,1,2000):300).ToArray();
-    return(200,new{systems=IdsBook.Shared.Systems(),count=rows.Length,ids=rows});}
+    return(200,new{systems=ids.Systems(),count=rows.Length,ids=rows});}
    case(true,"/ids/label"):{
     string kind=(q.GetValueOrDefault("kind")??"Talkgroup").StartsWith("r",StringComparison.OrdinalIgnoreCase)?"Radio":"Talkgroup";
-    var e=IdsBook.Shared.Label(q.GetValueOrDefault("system")??"",kind,q.GetValueOrDefault("id")??"",q.GetValueOrDefault("alias"),q.GetValueOrDefault("tags"),q.GetValueOrDefault("notes"),q.GetValueOrDefault("confidence"));IdsBook.Shared.Save();RefreshIds(true);return(200,e);}
+    var e=ids.Label(q.GetValueOrDefault("system")??"",kind,q.GetValueOrDefault("id")??"",q.GetValueOrDefault("alias"),q.GetValueOrDefault("tags"),q.GetValueOrDefault("notes"),q.GetValueOrDefault("confidence"));ids.Save();RefreshIds(true);return(200,e);}
    case(true,"/library/add"):{
     if(!decimal.TryParse(q.GetValueOrDefault("mhz"),NumberStyles.Float,CultureInfo.InvariantCulture,out decimal mhz)||mhz<=0||mhz>6000)return(400,new{error="mhz is required"});
     var item=FrequencyManager.RemoteAdd((long)Math.Round(mhz*1000000m),q.GetValueOrDefault("name")??"",q.GetValueOrDefault("folder")??"Remote finds",q.GetValueOrDefault("notes")??"",q.GetValueOrDefault("tags")??"",q.GetValueOrDefault("mode")??"NFM",double.TryParse(q.GetValueOrDefault("bandwidth"),NumberStyles.Float,CultureInfo.InvariantCulture,out double bw)?bw:12500);

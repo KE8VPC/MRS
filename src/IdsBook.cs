@@ -24,6 +24,7 @@ internal sealed class IdsBook
  internal bool Dirty{get;private set;}internal string Error{get;private set;}="";internal string Warning{get;private set;}="";internal int Version{get;private set;}
  internal const int AliasMax=200,TagsMax=300,NotesMax=2000,ConfidenceMax=40;
  internal IdsBook(string file){this.file=file;}
+ internal string FilePath=>file;
  internal static string Key(string system,string kind,string id)=>system.Trim().ToLowerInvariant()+"|"+kind.Trim().ToLowerInvariant()+"|"+id.Trim().ToLowerInvariant();
  internal IdEntry[] Entries(){Load();lock(gate)return map.Values.ToArray();}
  internal string[] Systems(){Load();lock(gate)return map.Values.Select(e=>e.System).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToArray();}
@@ -87,7 +88,11 @@ internal sealed class IdsBook
    if(row.Item1.Length is 0 or >200||row.Item3.Length is 0 or >40||row.Item4.Length>200||row.Item5.Length>300||row.Item6.Length>2000||row.Item7.Length>40)throw new IOException($"CSV record {r+1} is missing a system/id or has a field that is too long; nothing was imported.");
    rows.Add(row);}
   Load();int added=0,filled=0;var conflicts=new List<ImportConflict>();
-  lock(gate){foreach(var x in rows){string key=Key(x.System,x.Kind,x.Id);if(!map.TryGetValue(key,out var e)){if(map.Count>=MaxEntries)break;e=new(){System=x.System,Kind=x.Kind,Id=x.Id};map[key]=e;added++;}
+  lock(gate){
+   // Audit C4: check room for every new ID before changing anything, so an import is all-or-nothing.
+   int fresh=rows.Select(x=>Key(x.System,x.Kind,x.Id)).Distinct().Count(k=>!map.ContainsKey(k));
+   if(map.Count+fresh>MaxEntries)throw new IOException($"This import would add {fresh} new IDs, but the list has room for only {MaxEntries-map.Count} more (limit {MaxEntries}); nothing was imported.");
+   foreach(var x in rows){string key=Key(x.System,x.Kind,x.Id);if(!map.TryGetValue(key,out var e)){e=new(){System=x.System,Kind=x.Kind,Id=x.Id};map[key]=e;added++;}
     bool any=false;
     void Merge(string field,string incoming,Func<string> get,Action<string> set){if(incoming.Length==0)return;string old=get();if(old.Length==0){set(incoming);any=true;return;}if(old==incoming)return;if(replaceConflicts){set(incoming);any=true;}else conflicts.Add(new(e.System,e.Kind,e.Id,field,old,incoming));}
     Merge("alias",x.Alias,()=>e.Alias,v=>e.Alias=v);Merge("tags",x.Tags,()=>e.Tags,v=>e.Tags=v);Merge("notes",x.Notes,()=>e.Notes,v=>e.Notes=v);Merge("confidence",x.Confidence,()=>e.Confidence,v=>e.Confidence=v);

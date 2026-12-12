@@ -11,13 +11,17 @@ public partial class MainWindow
  private readonly DataGrid idsGrid=new(){AutoGenerateColumns=false,CanUserAddRows=false,CanUserDeleteRows=false,Background=Brushes.White,Foreground=Brushes.Black,SelectionMode=DataGridSelectionMode.Extended};
  private readonly TextBox idsFilter=new(){Width=220,ToolTip="Search ID, alias, tags or notes"};private readonly ComboBox idsSystem=new(){Width=330},idsKind=new(){Width=110,ItemsSource=new[]{"All kinds","Talkgroup","Radio"},SelectedIndex=0};
  private readonly TextBlock idsStatus=new(){Foreground=Brushes.LightSteelBlue,TextWrapping=TextWrapping.Wrap,Margin=new(0,4,0,4)};
- private TabItem? idsTab;private int idsShownVersion=-1;private bool idsEditing;private static DispatcherTimer? idsSaveTimer;
+ private TabItem? idsTab;private int idsShownVersion=-1;private bool idsEditing;private DispatcherTimer? idsSaveTimer;
+ // Audit C6: each window uses its own IDs store. Normal launches share the real list; diagnostic and smoke
+ // workspaces get an isolated list in their own data folder, so the real UI can be tested without touching user data.
+ private IdsBook ids=IdsBook.Shared;
  private const string IdsAllSystems="All systems";
  private void InitializeIds()
  {
   // Diagnostic / smoke-test workspaces never touch the user's real IDs list (0.55.2 field: a P25 smoke wrote synthetic IDs).
-  if(diagnosticWorkspace||Environment.GetCommandLineArgs().Length>1)return;
-  var book=IdsBook.Shared;book.Load();
+  if(diagnosticWorkspace)ids=new IdsBook(Path.Combine(dataFolder,"ids.json"));
+  else if(Environment.GetCommandLineArgs().Length>1)ids=new IdsBook(Path.Combine(Path.GetTempPath(),$"mrs-ids-{Environment.ProcessId}-{workspaceSlot}","ids.json"));
+  var book=ids;book.Load();
   var body=new DockPanel{Margin=new(8)};var top=new StackPanel();DockPanel.SetDock(top,Dock.Top);body.Children.Add(top);
   var row=new WrapPanel();top.Children.Add(row);void Text(string t)=>row.Children.Add(new TextBlock{Text=t,Foreground=Brushes.White,VerticalAlignment=VerticalAlignment.Center,Margin=new(4)});
   Text("Search");row.Children.Add(idsFilter);Text("System");row.Children.Add(idsSystem);row.Children.Add(idsKind);
@@ -35,7 +39,7 @@ public partial class MainWindow
   idsFilter.TextChanged+=(_,_)=>RefreshIds(true);idsSystem.SelectionChanged+=(_,_)=>RefreshIds(true);idsKind.SelectionChanged+=(_,_)=>RefreshIds(true);
   idsTab=new(){Header="IDs",Content=body};((TabControl)ProfessionalTab.Content).Items.Add(idsTab);
   Dmr.Observed+=r=>{if(r.Context.FrequencyHz is long hz&&!r.Context.Replay)book.ObserveDmr(r.Fields,hz,r.Seen,ScopeAt(hz));};
-  if(idsSaveTimer==null){idsSaveTimer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(5)};idsSaveTimer.Tick+=(_,_)=>book.Save();idsSaveTimer.Start();Application.Current.Exit+=(_,_)=>book.Save();}
+  idsSaveTimer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(5)};idsSaveTimer.Tick+=(_,_)=>book.Save();idsSaveTimer.Start();Closed+=(_,_)=>{idsSaveTimer.Stop();book.Save();};
   RefreshIds(true);
  }
  private readonly Dictionary<long,(string? Scope,DateTimeOffset At)> scopeCache=[];
@@ -46,10 +50,10 @@ public partial class MainWindow
   string? scope=null;try{scope=FrequencyManager.ScopeAt(hz);}catch{}if(scopeCache.Count>2000)scopeCache.Clear();scopeCache[hz]=(scope,now);return scope;
  }
  private bool IdsActive=>idsTab!=null;
- private void ObserveIdsFromSurvey(DmrReception r){if(IdsActive&&r.Context.FrequencyHz is long hz)IdsBook.Shared.ObserveDmr(r.Fields,hz,r.Seen,ScopeAt(hz));}
+ private void ObserveIdsFromSurvey(DmrReception r){if(IdsActive&&r.Context.FrequencyHz is long hz)ids.ObserveDmr(r.Fields,hz,r.Seen,ScopeAt(hz));}
  private void RefreshIds(bool force=false)
  {
-  if(idsTab==null)return;var book=IdsBook.Shared;if(!force&&(idsEditing||book.Version==idsShownVersion||idsTab.IsSelected!=true))return;
+  if(idsTab==null)return;var book=ids;if(!force&&(idsEditing||book.Version==idsShownVersion||idsTab.IsSelected!=true))return;
   string? keepSystem=idsSystem.SelectedItem as string;var systems=new[]{IdsAllSystems}.Concat(book.Systems()).ToArray();
   if(!(idsSystem.ItemsSource is string[] old&&old.SequenceEqual(systems))){idsSystem.ItemsSource=systems;idsSystem.SelectedItem=systems.Contains(keepSystem)?keepSystem:IdsAllSystems;}
   string q=idsFilter.Text.Trim();string? sys=idsSystem.SelectedItem as string;string kind=idsKind.SelectedItem as string??"All kinds";
@@ -61,7 +65,7 @@ public partial class MainWindow
  private string? IdsTargetSystem()=>idsSystem.SelectedItem is string s&&s!=IdsAllSystems?s:null;
  private void ImportIdsCsv()
  {
-  var d=new Microsoft.Win32.OpenFileDialog{Filter="CSV|*.csv"};if(d.ShowDialog(this)!=true)return;var book=IdsBook.Shared;
+  var d=new Microsoft.Win32.OpenFileDialog{Filter="CSV|*.csv"};if(d.ShowDialog(this)!=true)return;var book=ids;
   // Dry run on a copy first, so conflicts can be shown before anything changes.
   string temp=Path.Combine(Path.GetTempPath(),"mrs-ids-preview-"+Guid.NewGuid().ToString("N")+".json");IdsBook.ImportResult probe;
   // Codex C5: the temporary copy of the catalog is always removed, even when the CSV is rejected.
@@ -73,26 +77,26 @@ public partial class MainWindow
   var r=book.ImportCsv(d.FileName,replace);book.Save();RefreshIds(true);
   idsStatus.Text=$"Imported {r.Rows} rows from {Path.GetFileName(d.FileName)}: {r.Added} new, {r.Filled} updated"+(r.Conflicts.Length>0?$", {r.Conflicts.Length} conflicts kept as yours":"")+". Counts and history are not changed by CSV import. "+idsStatus.Text;
  }
- private void BackupIds(){var d=new Microsoft.Win32.SaveFileDialog{Filter="M.R.S. IDs backup|*.json",FileName=$"mrs-ids-backup-{DateTime.Now:yyyyMMdd-HHmm}.json"};if(d.ShowDialog(this)!=true)return;IdsBook.Shared.Backup(d.FileName);idsStatus.Text="Backup saved with full history. Radio IDs can identify people; keep it private.";}
+ private void BackupIds(){var d=new Microsoft.Win32.SaveFileDialog{Filter="M.R.S. IDs backup|*.json",FileName=$"mrs-ids-backup-{DateTime.Now:yyyyMMdd-HHmm}.json"};if(d.ShowDialog(this)!=true)return;ids.Backup(d.FileName);idsStatus.Text="Backup saved with full history. Radio IDs can identify people; keep it private.";}
  private void RestoreIds()
  {
   var d=new Microsoft.Win32.OpenFileDialog{Filter="M.R.S. IDs backup|*.json"};if(d.ShowDialog(this)!=true)return;
   if(MessageBox.Show(this,"Replace the whole IDs list with this backup? Your current list is saved first as ids.before-restore-<time>.json next to ids.json.","Restore IDs backup",MessageBoxButton.YesNo,MessageBoxImage.Warning)!=MessageBoxResult.Yes)return;
-  IdsBook.Shared.Backup(Path.Combine(dataFolder,$"ids.before-restore-{DateTime.Now:yyyyMMdd-HHmmss}.json"));int n=IdsBook.Shared.Restore(d.FileName);IdsBook.Shared.Save();RefreshIds(true);idsStatus.Text=$"Restored {n} IDs from backup. "+idsStatus.Text;
+  ids.Backup(Path.Combine(dataFolder,$"ids.before-restore-{DateTime.Now:yyyyMMdd-HHmmss}.json"));int n=ids.Restore(d.FileName);ids.Save();RefreshIds(true);idsStatus.Text=$"Restored {n} IDs from backup. "+idsStatus.Text;
  }
  private void ImportIdsDsd()
  {
   var d=new Microsoft.Win32.OpenFileDialog{Filter="DSD+ groups / radios|DSDPlus.groups;DSDPlus.radios|All files|*.*",Multiselect=true};if(d.ShowDialog(this)!=true)return;
-  string? target=IdsTargetSystem();int n=0;foreach(var file in d.FileNames)n+=IdsBook.Shared.ImportDsdPlus(file,file.EndsWith(".radios",StringComparison.OrdinalIgnoreCase)?"Radio":"Talkgroup",target);
-  IdsBook.Shared.Save();RefreshIds(true);idsStatus.Text=$"Imported {n} DSD+ records"+(target!=null?" into "+target:" (choose a System first to import into it; otherwise each DSD+ network becomes its own system)")+". "+idsStatus.Text;
+  string? target=IdsTargetSystem();int n=0;foreach(var file in d.FileNames)n+=ids.ImportDsdPlus(file,file.EndsWith(".radios",StringComparison.OrdinalIgnoreCase)?"Radio":"Talkgroup",target);
+  ids.Save();RefreshIds(true);idsStatus.Text=$"Imported {n} DSD+ records"+(target!=null?" into "+target:" (choose a System first to import into it; otherwise each DSD+ network becomes its own system)")+". "+idsStatus.Text;
  }
- private void ExportIdsCsv(){var d=new Microsoft.Win32.SaveFileDialog{Filter="CSV|*.csv",FileName="mrs-ids.csv"};if(d.ShowDialog(this)!=true)return;IdsBook.Shared.ExportCsv(d.FileName,idsGrid.ItemsSource as IEnumerable<IdEntry>??IdsBook.Shared.Entries());idsStatus.Text="Exported the shown rows. Radio IDs can identify people; share with care.";}
- private void DeleteIds(){var rows=idsGrid.SelectedItems.OfType<IdEntry>().ToArray();if(rows.Length==0)return;if(MessageBox.Show(this,$"Delete {rows.Length} selected ID(s) and their aliases? Undo is not available; Export CSV first if unsure.","Delete IDs",MessageBoxButton.YesNo,MessageBoxImage.Warning)!=MessageBoxResult.Yes)return;IdsBook.Shared.Remove(rows);IdsBook.Shared.Save();RefreshIds(true);}
+ private void ExportIdsCsv(){var d=new Microsoft.Win32.SaveFileDialog{Filter="CSV|*.csv",FileName="mrs-ids.csv"};if(d.ShowDialog(this)!=true)return;ids.ExportCsv(d.FileName,idsGrid.ItemsSource as IEnumerable<IdEntry>??ids.Entries());idsStatus.Text="Exported the shown rows. Radio IDs can identify people; share with care.";}
+ private void DeleteIds(){var rows=idsGrid.SelectedItems.OfType<IdEntry>().ToArray();if(rows.Length==0)return;if(MessageBox.Show(this,$"Delete {rows.Length} selected ID(s) and their aliases? Undo is not available; Export CSV first if unsure.","Delete IDs",MessageBoxButton.YesNo,MessageBoxImage.Warning)!=MessageBoxResult.Yes)return;ids.Remove(rows);ids.Save();RefreshIds(true);}
  // Alias for a DMR trunk-following talkgroup: the profile label first, then the IDs list for the control frequency's system.
  private string DmrTgLabel(int tg)
  {
   string label=dmrTrunkRadio.Model.Labels.GetValueOrDefault(tg,"");if(label.Length>0)return label;
-  try{long control=CommercialParseMHz(dmrTrunkControl.Text);var scope=ScopeAt(control);if(scope!=null)return IdsBook.Shared.Alias(IdsBook.FromScope(scope),"Talkgroup",tg.ToString(System.Globalization.CultureInfo.InvariantCulture));}catch{}return "";
+  try{long control=CommercialParseMHz(dmrTrunkControl.Text);var scope=ScopeAt(control);if(scope!=null)return ids.Alias(IdsBook.FromScope(scope),"Talkgroup",tg.ToString(System.Globalization.CultureInfo.InvariantCulture));}catch{}return "";
  }
 }
 
