@@ -33,7 +33,9 @@ internal sealed class LcnSurvey
  private SurveyGrant? pending;private CapStatusDecoder cap=new();private DateTimeOffset deadline,lastControl;private int recoveryIndex;private bool confirmedThisProbe;
  // RAS detection counters for the current tuning (reset on every tune request).
  private int rasFailed,rasValid,rasShortLc;internal const int RasFailures=20;
- internal const string RasMessage="RAS-protected site: control CSBKs fail CRC while the Tier III Short LC decodes. Grants are protected (Motorola Restricted Access System), so LCN discovery is unavailable here. Progress retained.";
+ internal const string RasMessage="RAS-protected site: control CSBKs fail CRC while the Tier III Short LC decodes. Grants are read as unverified hints (repeated twice, clean FEC); a carrier passes only on validated voice heard on it. The RAS key is not used or recovered.";
+ // RAS hint mode (user decision Dec 12, 2026): lasts for the whole run; reset on Start.
+ private bool rasHints;private (int Lcn,int Slot,uint Tg,uint Radio,DateTimeOffset At)? lastHint;internal const double HintRepeatSeconds=3;
  // Capacity Plus rest self-identification: the rest repeater's channel status names its own LSN.
  private DateTimeOffset restEpisodeAt,campEpisodeAt,lastRestMove=DateTimeOffset.MinValue;private readonly Dictionary<int,DateTimeOffset> restUnknownLogged=[];
  // 0.55.2 field finding: a repeater that is not the rest also sends channel status naming the current rest.
@@ -61,7 +63,7 @@ internal sealed class LcnSurvey
   var list=frequencies.Distinct().Order().ToArray();if(string.IsNullOrWhiteSpace(scope)||scope.Length>1000||control<=0||control>6000000000||list.Length is 0 or >512||!list.Contains(control)||list.Any(h=>h<=0||h>6000000000))throw new IOException("Choose one site, with its control/rest frequency included in the saved candidate list (maximum 512).");
   Data=new(){Scope=scope,ControlHz=control,Frequencies=list,Required=Math.Clamp(required,1,20)};Dirty=true;Stop("Site selected");
  }
- internal void Start(DateTimeOffset now,bool camp=false){Dirty=true;if(Data.Access.Length>0){Log(now,"Previously flagged: "+Data.Access+" Trying again.");Data.Access="";}if(Data.Frequencies.Length==0)throw new IOException("Select a site first.");Running=true;this.camp=camp;campGrants.Clear();campCurrent=0;campIndex=-1;CampAppliedHz=0;CampUnmatched=0;campCheckAt=default;campActivity=DateTimeOffset.MinValue;pending=null;cap=new();lastControl=now;Request(Data.ControlHz,"Returning",now);Log(now,"Returning to selected control/rest; waiting for validated signaling");}
+ internal void Start(DateTimeOffset now,bool camp=false){Dirty=true;rasHints=false;lastHint=null;if(Data.Access.Length>0){Log(now,"Previously flagged: "+Data.Access+" Trying again.");Data.Access="";}if(Data.Frequencies.Length==0)throw new IOException("Select a site first.");Running=true;this.camp=camp;campGrants.Clear();campCurrent=0;campIndex=-1;CampAppliedHz=0;CampUnmatched=0;campCheckAt=default;campActivity=DateTimeOffset.MinValue;pending=null;cap=new();lastControl=now;Request(Data.ControlHz,"Returning",now);Log(now,"Returning to selected control/rest; waiting for validated signaling");}
  internal void Stop(string reason="Stopped; progress retained"){Running=false;camp=false;CampAppliedHz=0;campCurrent=0;Generation++;AppliedHz=0;DesiredHz=0;pending=null;Phase="Stopped";Message=reason;}
  private void Request(long hz,string phase,DateTimeOffset now){DesiredHz=hz;AppliedHz=0;Phase=phase;Generation++;deadline=now.AddSeconds(6);cap=new();rasFailed=rasValid=rasShortLc=0;mainRun.Reset();}
  internal void Applied(long hz,DateTimeOffset now){if(!Running||hz!=DesiredHz)return;AppliedHz=hz;restEpisodeAt=now;if(Phase=="Tuning probe"){Phase="Probe";deadline=now.AddSeconds(Data.DwellSeconds);confirmedThisProbe=false;}else {Phase="Reacquiring";deadline=now.AddSeconds(5);}Log(now,Phase+" · "+PlanCsv.MHz(hz)+" MHz");}
@@ -87,6 +89,7 @@ internal sealed class LcnSurvey
  {
   if(!Running||AppliedHz==0||r.Context.Replay||r.Context.FrequencyHz!=AppliedHz)return;var f=r.Fields;var now=r.Seen;
   if(!IsProbe&&CheckRas(f,now))return;
+  if(!IsProbe&&rasHints&&Phase=="Control"&&RasHint(f,now) is {} hint){if(!camp)BeginProbe(hint,now);return;}
   if(!f.LinkValid||f.SlotCorrections>1||f.ColorCode is <0 or >15||!Compatible(f))return;
   if(IsProbe){ObserveVoice(f,now);return;}
   if(Data.ControlColorCode is int expectedCc&&f.ColorCode!=expectedCc)return;
@@ -112,6 +115,19 @@ internal sealed class LcnSurvey
   }
   if(choice!=null&&!camp)BeginProbe(choice,now);
  }
+ // An unverified grant counts as a hint only when the identical grant repeats within a few seconds on a clean burst
+ // of the control color code; the probe then needs validated voice LC on the candidate to record any evidence.
+ private SurveyGrant? RasHint(DmrObservation f,DateTimeOffset now)
+ {
+  if(f.LinkValid||f.SlotCorrections!=0||Data.ControlColorCode is int cc&&f.ColorCode!=cc||TrunkSignaling.UnverifiedTierIIIGrant(f) is not {} g)return null;
+  bool repeat=lastHint is {} h&&h.Lcn==g.Lcn&&h.Slot==g.Slot&&h.Tg==g.Tg&&(now-h.At).TotalSeconds<=HintRepeatSeconds;
+  lastHint=(g.Lcn,g.Slot,g.Tg,g.Radio,now);if(!repeat)return null;lastHint=null;
+  if(!Data.Observed.Contains(g.Lcn)){Data.Observed.Add(g.Lcn);Dirty=true;}
+  if(Passed(g.Lcn)&&!Data.Follow)return null;
+  uint? radio=g.Radio is >0 and <0xFFFFF0?g.Radio:null;
+  Log(now,$"RAS hint: LCN {g.Lcn} slot {g.Slot} TG {g.Tg} (unverified grant, repeated) — probing for validated voice");
+  return new SurveyGrant(g.Lcn,g.Slot,g.Tg,radio,f.ColorCode,Call(g.Lcn,g.Slot,g.Tg,radio),now);
+ }
  // Strong CSBKs (slot type clean) that all fail CRC while the Tier III Short LC decodes: Motorola RAS.
  private bool CheckRas(DmrObservation f,DateTimeOffset now)
  {
@@ -119,7 +135,7 @@ internal sealed class LcnSurvey
   if(f.DataType==-2&&f.LinkValid&&f.SystemType=="DMR Tier III")rasShortLc++;
   if(rasValid>0||rasShortLc==0||rasFailed<RasFailures)return false;
   Data.Access=$"RAS suspected at {PlanCsv.MHz(AppliedHz)} MHz ({rasFailed} CRC-failed control CSBKs, {rasShortLc} valid Short LC, no valid CSBK) {now:u}";Dirty=true;
-  Log(now,RasMessage);Stop(RasMessage);return true;
+  if(!rasHints){rasHints=true;Log(now,RasMessage);}Message=RasMessage;return false;
  }
  // Cap+ voice full LC and the rest-signaling Short LC carry the current rest LSN on non-rest repeaters.
  private static int? RestElsewhere(DmrObservation f)=>f.RestChannel is int lsn&&lsn is >=1 and <=16&&(f.SystemType=="Capacity Plus"&&f.DataType is 1 or 2||f.SystemType=="Motorola rest signaling")?lsn:null;

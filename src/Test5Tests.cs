@@ -18,7 +18,13 @@ internal static class Test5Tests
   LcnSurvey Tier(){var m=new LcnSurvey();m.Configure("DMR:DMR Tier III:Network 5:Site 1",tsc,[tsc,tv]);m.Start(now);m.Applied(tsc,now);return m;}
   var ras=Tier();ras.Observe(R(Short(2,5,1),tsc,now));check(ras.Phase=="Control","A control-channel Short LC holds discovery on the control channel even when CSBKs are unreadable");
   for(int i=0;i<LcnSurvey.RasFailures;i++)ras.Observe(R(Csbk(false),tsc,now.AddMilliseconds(60*i)));
-  check(!ras.Running&&ras.Message==LcnSurvey.RasMessage&&ras.Data.Access.Contains("RAS"),"Strong control CSBKs that all fail CRC beside a valid Tier III Short LC stop discovery with a RAS message instead of hopping");
+  check(ras.Running&&ras.Phase=="Control"&&ras.Message==LcnSurvey.RasMessage&&ras.Data.Access.Contains("RAS"),"Strong control CSBKs that all fail CRC beside a valid Tier III Short LC are reported as RAS; discovery stays on control in hint mode instead of hopping");
+  // RAS hint mode (Dec 12): an unverified grant must repeat on a clean burst before a probe, and records no evidence by itself.
+  DmrObservation Grant(int lcn,int tg,int corrections=0){var p=new byte[12];p[0]=49;Set(p,16,12,lcn);Set(p,28,1,1);Set(p,32,24,tg);Set(p,56,24,7001);return new DmrObservation(6,3,1,null,null,false,false,"","CSBK CRC failed"){Payload=Convert.ToHexString(p),SlotCorrections=corrections};}
+  var hint=TrunkSignaling.UnverifiedTierIIIGrant(Grant(5,1234));check(hint is {Lcn:5,Slot:2,Tg:1234,Radio:7001},"An unverified Tier III grant is read from a CRC-failed payload without any key");
+  int evidence=ras.Data.Evidence.Count;ras.Observe(R(Grant(5,1234),tsc,now.AddSeconds(2)));bool afterOne=ras.Phase=="Control";
+  ras.Observe(R(Grant(6,1234,2),tsc,now.AddSeconds(2.2)));ras.Observe(R(Grant(5,1234),tsc,now.AddSeconds(2.4)));
+  check(afterOne&&ras.Phase=="Tuning probe"&&ras.DesiredHz==tv&&ras.Data.Evidence.Count==evidence&&ras.Data.Observed.Contains(5),"A RAS grant probes only after the same grant repeats on a clean burst, and adds no evidence until validated voice is heard");
   var open=Tier();open.Observe(R(Short(2,5,1),tsc,now));open.Observe(R(Csbk(true),tsc,now));for(int i=0;i<LcnSurvey.RasFailures*2;i++)open.Observe(R(Csbk(false),tsc,now.AddMilliseconds(60*i)));
   check(open.Running&&open.Data.Access.Length==0,"One CRC-valid control CSBK rules out RAS; weak-signal CRC failures alone never flag a site");
   var weak=Tier();for(int i=0;i<LcnSurvey.RasFailures*2;i++)weak.Observe(R(Csbk(false),tsc,now.AddMilliseconds(60*i)));check(weak.Running,"CRC failures without a Tier III Short LC are not reported as RAS");

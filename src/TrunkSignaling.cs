@@ -8,6 +8,16 @@ internal static class TrunkSignaling
     {
         int crc=0;foreach(byte b in p){crc^=b<<8;for(int i=0;i<8;i++)crc=((crc<<1)^((crc&0x8000)!=0?0x1021:0))&65535;}return (ushort)(crc^65535);
     }
+    // RAS sites (user decision Dec 12, 2026): the CSBK check uses the operator's access key, so it cannot be verified.
+    // Read a Tier III group voice grant from a clean, FEC-corrected payload as an UNVERIFIED hint only. Nothing here
+    // derives or uses the RAS key; LCN discovery confirms each hint with validated voice on the traffic channel.
+    internal static (int Lcn,int Slot,uint Tg,uint Radio)? UnverifiedTierIIIGrant(DmrObservation o)
+    {
+        if(o.DataType!=3||o.LinkValid||o.Payload.Length!=24)return null;byte[] p;try{p=Convert.FromHexString(o.Payload);}catch{return null;}
+        if((p[0]&0x40)!=0||(p[0]&63)!=49||p[1]!=0)return null;
+        int lcn=Bits(p,16,12),slot=Bits(p,28,1)+1;uint tg=(uint)Bits(p,32,24),radio=(uint)Bits(p,56,24);
+        return lcn is >=1 and <=4094&&tg is >0 and <0xFFFFF0?(lcn,slot,tg,radio):null;
+    }
     internal static DmrObservation Enrich(DmrObservation o,byte[] p)
     {
         o=o with{Payload=Convert.ToHexString(p)};
