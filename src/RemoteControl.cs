@@ -15,8 +15,10 @@ namespace MRS;
 internal sealed class RemoteControlServer
 {
  internal sealed record Settings(bool Enabled=false,int Port=8765,string Token="");
- internal static RemoteControlServer Shared{get;}=new();
+ // DefaultFile must be declared before Shared: static initializers run in order, and Shared copies it (0.55.3 field bug:
+ // Shared got a null path, so the saved token was never read and a random one was used).
  internal static readonly string DefaultFile=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MRS","remote-control.json");
+ internal static RemoteControlServer Shared{get;}=new();
  internal string File{get;init;}=DefaultFile;
  internal Settings Current{get;private set;}=new();internal string Status{get;private set;}="Remote control off";internal event Action? Changed;
  internal Func<string,string,Dictionary<string,string>,Task<(int Code,object Body)>>? Handler;

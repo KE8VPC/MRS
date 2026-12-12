@@ -6,6 +6,7 @@ internal static class AuditFinishTests
 {
  internal static void Run(Action<bool,string> check)
  {
+  check(RemoteControlServer.Shared.File==RemoteControlServer.DefaultFile&&RemoteControlServer.DefaultFile.EndsWith("remote-control.json"),"The shared remote control reads the saved remote-control.json (token and on/off)");
   string root=Path.Combine(Path.GetTempPath(),"mrs-auditfinish-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);
   try
   {
