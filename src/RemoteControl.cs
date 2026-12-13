@@ -112,7 +112,7 @@ public partial class MainWindow
  private static bool On(string v)=>v.ToLowerInvariant() is "1" or "on" or "yes" or "true";
  private static async Task<(int,object)> RemoteHandle(string method,string path,Dictionary<string,string> q)
  {
-  if(path is "" or "/help")return(200,new{commands=new[]{"GET /status","GET /log?receiver=A&lines=80","GET /diagnostics?receiver=A&lines=80","GET /lcn?receiver=A","GET /library?q=451.6","POST /tune?receiver=A&mhz=451.6","POST /decode?receiver=A&dmr=on&cw=on&voice=off|dmr|nxdn48|nxdn96","POST /lcn/start?receiver=A&folder=DMR/Capacity Plus/CC 7 group&camp=B&campSeconds=45&merge=yes","POST /lcn/stop?receiver=A","POST /iq/start?receiver=A&seconds=20&label=name","POST /iq/stop?receiver=A","POST /close?receiver=B","GET /p25?receiver=A","GET /ids?system=&kind=Talkgroup&q=","POST /ids/label?system=...&kind=Talkgroup&id=91&alias=Maintenance&tags=&notes=&confidence=Known","POST /library/add?mhz=453.0125&name=&folder=Remote finds&notes=&tags=","POST /sweep/start?receiver=A&from=450&to=470&dwell=1.5&passes=2&minDb=12","GET /sweep?receiver=A","POST /sweep/stop?receiver=A"},header="X-MRS-Token from remote-control.json"});
+  if(path is "" or "/help")return(200,new{commands=new[]{"GET /status","GET /log?receiver=A&lines=80","GET /diagnostics?receiver=A&lines=80","GET /lcn?receiver=A","GET /library?q=451.6","POST /tune?receiver=A&mhz=451.6","POST /decode?receiver=A&dmr=on&cw=on&voice=off|dmr|nxdn48|nxdn96","POST /lcn/start?receiver=A&folder=DMR/Capacity Plus/CC 7 group&camp=B&campSeconds=45&merge=yes","POST /lcn/stop?receiver=A","POST /lcn/suggest?receiver=A&lcn=73&mhz=451.7","GET /lcn/carriers?receiver=A","POST /iq/start?receiver=A&seconds=20&label=name","POST /iq/stop?receiver=A","POST /close?receiver=B","GET /p25?receiver=A","GET /ids?system=&kind=Talkgroup&q=","POST /ids/label?system=...&kind=Talkgroup&id=91&alias=Maintenance&tags=&notes=&confidence=Known","POST /library/add?mhz=453.0125&name=&folder=Remote finds&notes=&tags=","POST /sweep/start?receiver=A&from=450&to=470&dwell=1.5&passes=2&minDb=12","GET /sweep?receiver=A","POST /sweep/stop?receiver=A"},header="X-MRS-Token from remote-control.json"});
   if(path=="/status"&&method=="GET")return(200,new{version=typeof(MainWindow).Assembly.GetName().Version?.ToString(),receivers=RemoteWindows().Select(w=>w.RemoteState()).ToArray()});
   var w=RemoteWindow(q);if(w==null)return(404,new{error="Receiver not found",receivers=RemoteWindows().Select(x=>x.fleetProfile.Name).ToArray()});
   bool post=method=="POST";if(!post&&method!="GET")return(405,new{error="Use GET or POST"});
@@ -150,7 +150,7 @@ public partial class MainWindow
    }
   }catch(Exception ex){w.Log("Remote control error: "+ex.Message);return(409,new{error=ex.Message});}
   // Field (Dec 12): GET on a POST-only command said "Unknown command", which hid the real problem.
-  if(!post&&path is "/tune" or "/decode" or "/lcn/start" or "/lcn/stop" or "/iq/start" or "/iq/stop" or "/close" or "/sweep/start" or "/sweep/stop" or "/library/add" or "/ids/label")return(405,new{error=$"{path} changes the receiver; send it as POST"});
+  if(!post&&path is "/tune" or "/decode" or "/lcn/start" or "/lcn/stop" or "/iq/start" or "/iq/stop" or "/close" or "/sweep/start" or "/sweep/stop" or "/library/add" or "/ids/label" or "/lcn/suggest")return(405,new{error=$"{path} changes the receiver; send it as POST"});
   return(404,new{error="Unknown command; GET /help lists them"});
  }
 }

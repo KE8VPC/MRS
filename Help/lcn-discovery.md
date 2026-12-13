@@ -61,3 +61,9 @@ Progress, search order, call identities, evidence and settings are written to th
 Export evidence saves a full research JSON or a flat evidence CSV. Full local research may contain radio IDs and talkgroups; choose what you share. It is separate from the saved-frequency exchange, which contains applied mapping/status metadata. Malformed or oversized local research is left unchanged. A save or tune failure stops discovery rather than claiming success. Retain backups before manually editing files.
 
 Current conservative boundary: probe color code must match the control assignment source. Sites using different color codes on different carriers can remain unresolved in this preview. This is not evidence that their channels are unrelated.
+
+## Carrier key-up matching and suggestions (0.55.7)
+- While discovery sits on the control channel, M.R.S. watches every candidate frequency inside the capture (about plus or minus 1.2 MHz at 2.4 MS/s) for a carrier rising at least 10 dB above its own noise floor. The status line shows "Watching: ..." with KEYED marks.
+- On a RAS site, when a repeated grant arrives and exactly one candidate keyed up between 1.5 s before the grant and 1.5 s after it, that is recorded as carrier evidence for the LCN ("carrier key-up" in Evidence), and that frequency is tested first. Two carriers keying together give no evidence. A carrier that was already up before the grant does not count.
+- Separate calls matched this way count toward the pass rule, like voice matches. On RAS sites, a quiet gap of more than 10 s starts a new call for the same LCN and slot.
+- **Suggest frequency for selected LCN...** (or remote POST /lcn/suggest) makes the next assignment for that LCN test your frequency first. A suggestion is used once and never counts as evidence.

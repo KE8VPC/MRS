@@ -50,6 +50,10 @@ public partial class MainWindow
     var rows=ids.Entries().Where(e=>(sys.Length==0||e.System.Contains(sys,StringComparison.OrdinalIgnoreCase))&&(kind.Length==0||e.Kind.StartsWith(kind,StringComparison.OrdinalIgnoreCase))&&(text.Length==0||e.Id==text||e.Alias.Contains(text,StringComparison.OrdinalIgnoreCase)||e.Tags.Contains(text,StringComparison.OrdinalIgnoreCase)))
      .OrderByDescending(e=>e.Last).Take(int.TryParse(q.GetValueOrDefault("limit"),out int l)?Math.Clamp(l,1,2000):300).ToArray();
     return(200,new{systems=ids.Systems(),count=rows.Length,ids=rows});}
+   case(true,"/lcn/suggest"):{
+    if(!int.TryParse(q.GetValueOrDefault("lcn"),out int lcn)||!decimal.TryParse(q.GetValueOrDefault("mhz"),NumberStyles.Float,CultureInfo.InvariantCulture,out decimal smhz))return(400,new{error="lcn and mhz are required"});
+    lcnSurvey.Suggest(lcn,(long)Math.Round(smhz*1000000m),DateTimeOffset.UtcNow);SaveLcnSurvey();RefreshSurvey();return(200,new{suggested=lcnSurvey.Data.Suggested});}
+   case(false,"/lcn/carriers"):return(200,new{watching=lcnSurveyRadio.Carriers.Snapshot(),line=CarrierLine().Trim()});
    case(true,"/ids/label"):{
     string kind=(q.GetValueOrDefault("kind")??"Talkgroup").StartsWith("r",StringComparison.OrdinalIgnoreCase)?"Radio":"Talkgroup";
     var e=ids.Label(q.GetValueOrDefault("system")??"",kind,q.GetValueOrDefault("id")??"",q.GetValueOrDefault("alias"),q.GetValueOrDefault("tags"),q.GetValueOrDefault("notes"),q.GetValueOrDefault("confidence"));ids.Save();RefreshIds(true);return(200,e);}

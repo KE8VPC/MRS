@@ -27,6 +27,32 @@ internal static class Test5Tests
   check(afterOne&&ras.Phase=="Tuning probe"&&ras.DesiredHz==tv&&ras.Data.Evidence.Count==evidence&&ras.Data.Observed.Contains(5),"A RAS grant probes only after the same grant repeats on a clean burst, and adds no evidence until validated voice is heard");
   var open=Tier();open.Observe(R(Short(2,5,1),tsc,now));open.Observe(R(Csbk(true),tsc,now));for(int i=0;i<LcnSurvey.RasFailures*2;i++)open.Observe(R(Csbk(false),tsc,now.AddMilliseconds(60*i)));
   check(open.Running&&open.Data.Access.Length==0,"One CRC-valid control CSBK rules out RAS; weak-signal CRC failures alone never flag a site");
+  // Carrier key-up matching (Dec 12, user: verify by automation; suggestions only steer).
+  {
+   const long tv2=451700000,tv3=451925000;CarrierState[] states=[];
+   LcnSurvey Ras(){var m=new LcnSurvey();m.Configure("DMR:DMR Tier III:Network 5:Site 1",tsc,[tsc,tv,tv2,tv3]);m.Data.Required=2;m.Start(now);m.Applied(tsc,now);m.Carriers=()=>states;m.Observe(R(Short(2,5,1,0),tsc,now));for(int i=0;i<LcnSurvey.RasFailures;i++)m.Observe(R(Csbk(false) with{ColorCode=0},tsc,now.AddMilliseconds(30*i)));return m;}
+   DmrObservation G(int lcn,int tg){var o=Grant(lcn,tg);return o with{ColorCode=0};}
+   var c1=Ras();var t0=now.AddSeconds(5);states=[new(tv2,true,true,t0.AddSeconds(0.3),18),new(tv,true,false,t0,0)];
+   c1.Observe(R(G(73,810),tsc,t0));c1.Observe(R(G(73,810),tsc,t0.AddSeconds(0.5)));
+   var row=c1.Rows().FirstOrDefault(r=>r.Lcn==73&&r.Hz==tv2);
+   check(row is {Calls:1,Status:"Tentative"}&&row.Evidence.Contains("carrier key-up")&&c1.DesiredHz==tv2,"One candidate keying up right after a RAS grant is recorded as automatic carrier evidence and tested first");
+   c1.Applied(tv2,t0.AddSeconds(0.8));c1.Tick(t0.AddSeconds(10));c1.Applied(tsc,t0.AddSeconds(10.2));c1.Observe(R(Short(2,5,1,0),tsc,t0.AddSeconds(10.3)));
+   var t1=t0.AddSeconds(30);states=[new(tv2,true,true,t1.AddSeconds(0.2),17)];c1.Observe(R(G(73,811),tsc,t1));c1.Observe(R(G(73,811),tsc,t1.AddSeconds(0.4)));
+   check(c1.Rows().Any(r=>r.Lcn==73&&r.Hz==tv2&&r.Status=="Passed"),"Two separate calls matched by carrier key-up pass the LCN without readable voice");
+   var c2=Ras();var t2=now.AddSeconds(5);states=[new(tv2,true,true,t2.AddSeconds(0.1),15),new(tv3,true,true,t2.AddSeconds(0.2),15)];
+   c2.Observe(R(G(6,805),tsc,t2));c2.Observe(R(G(6,805),tsc,t2.AddSeconds(0.4)));c2.Tick(t2.AddSeconds(2.5));
+   check(!c2.Data.Evidence.Any(e=>e.Call.StartsWith("carrier:"))&&c2.Events.Any(e=>e.Contains("carriers keyed at once")),"Two carriers keying together give no carrier evidence");
+   var c3=Ras();var t3=now.AddSeconds(5);states=[new(tv3,true,true,t3.AddSeconds(-20),15)];c3.Suggest(55,tv3,t3);
+   c3.Observe(R(G(55,820),tsc,t3));c3.Observe(R(G(55,820),tsc,t3.AddSeconds(0.4)));c3.Tick(t3.AddSeconds(2.5));
+   check(c3.DesiredHz==tv3&&!c3.Data.Evidence.Any(e=>e.Lcn==55)&&c3.Data.Suggested.Count==0&&c3.Events.Any(e=>e.Contains("your suggestion")),"A user suggestion steers the next test only; a carrier already up before the grant and the suggestion itself add no evidence");
+  }
+  {
+   var meter=new CarrierMeter();meter.SetCandidates([451700000]);var rng=new Random(1);var tm=now;
+   byte[] Block(bool tone){var b=new byte[32768];double ph=0;for(int i=0;i<b.Length/2;i++){double x=rng.NextDouble()*6-3,y=rng.NextDouble()*6-3;if(tone){ph+=2*Math.PI*100000/2400000.0;x+=40*Math.Cos(ph);y+=40*Math.Sin(ph);}b[2*i]=(byte)Math.Clamp(127.5+x,0,255);b[2*i+1]=(byte)Math.Clamp(127.5+y,0,255);}return b;}
+   for(int i=0;i<20;i++)meter.Feed(Block(false),false,451600000,2400000,tm.AddMilliseconds(14*i));bool idle=!meter.Snapshot()[0].Keyed;
+   meter.Feed(Block(true),false,451600000,2400000,tm.AddSeconds(1));var s=meter.Snapshot()[0];
+   check(idle&&s.InSpan&&s.Keyed&&s.AboveFloorDb>10,"The carrier meter sees a candidate inside the capture key up above its noise floor");
+  }
   // Dec 12 field: an idle RAS control channel with no Short LC, only clean ALOHA CSBKs, is still recognised and held.
   DmrObservation Aloha(){var p=new byte[12];p[0]=25;return new DmrObservation(0,3,1,null,null,false,false,"","CSBK CRC failed"){Payload=Convert.ToHexString(p)};}
   var quiet=new LcnSurvey();quiet.Configure("DMR:DMR Tier III:Network 2:Site 1",tsc,[tsc,tv]);quiet.Start(now);quiet.Applied(tsc,now);

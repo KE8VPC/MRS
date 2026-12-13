@@ -20,6 +20,8 @@ internal sealed class SurveyDocument
  public Dictionary<string,string> Calls{get;set;}=[];public Dictionary<int,int> NextCandidate{get;set;}=[];
  public List<SurveyEvidence> Evidence{get;set;}=[];public List<int> Observed{get;set;}=[];public Dictionary<long,string> Roles{get;set;}=[];
  public Dictionary<string,long> Rejected{get;set;}=[];
+ // User suggestions (Dec 12): LCN -> frequency to test first on its next assignment. Never evidence by itself.
+ public Dictionary<int,long> Suggested{get;set;}=[];
  // Set when control CSBKs fail CRC while the Tier III Short LC decodes (Motorola RAS). Grants cannot be read; this is never worked around.
  public string Access{get;set;}="";
 }
@@ -35,7 +37,10 @@ internal sealed class LcnSurvey
  private int rasFailed,rasValid,rasShortLc,rasAloha;internal const int RasFailures=20;
  internal const string RasMessage="RAS-protected site: clean Tier III control CSBKs all fail CRC (site ID or steady ALOHA seen). Grants are read as unverified hints (repeated twice, clean FEC); a carrier passes only on validated voice heard on it. The RAS key is not used or recovered.";
  // RAS hint mode (user decision Dec 12, 2026): lasts for the whole run; reset on Start.
- private bool rasHints;private (int Lcn,int Slot,uint Tg,uint Radio,DateTimeOffset At)? lastHint;internal const double HintRepeatSeconds=3;
+ private bool rasHints;
+ // Carrier key-up matching (Dec 12, user: "verify by automation"). The UI supplies the meter snapshot.
+ internal Func<CarrierState[]>? Carriers;private (SurveyGrant Grant,DateTimeOffset First,DateTimeOffset Until)? awaitingCarrier;private readonly Dictionary<string,DateTimeOffset> lastHintAt=[];
+ internal const double CarrierBeforeSeconds=1.5,CarrierWaitSeconds=1.5,NewCallGapSeconds=10;private (int Lcn,int Slot,uint Tg,uint Radio,DateTimeOffset At)? lastHint;internal const double HintRepeatSeconds=3;
  // Capacity Plus rest self-identification: the rest repeater's channel status names its own LSN.
  private DateTimeOffset restEpisodeAt,campEpisodeAt,lastRestMove=DateTimeOffset.MinValue;private readonly Dictionary<int,DateTimeOffset> restUnknownLogged=[];
  // 0.55.2 field finding: a repeater that is not the rest also sends channel status naming the current rest.
@@ -70,6 +75,7 @@ internal sealed class LcnSurvey
  internal void Tick(DateTimeOffset now)
  {
   if(!Running)return;if(AppliedHz==0){if(now>=deadline)Stop("Tune acknowledgement timed out; progress retained");return;}
+  EvaluateCarrier(now);
   if(IsProbe&&now>=deadline){Log(now,confirmedThisProbe?"Probe finished; returning to control":"Inconclusive — no matching full LC; returning to control");pending=null;Request(Data.ControlHz,"Returning",now);}
   else if(Phase=="Reacquiring"&&now>=deadline||Phase=="Control"&&(now-lastControl).TotalSeconds>12){var list=new[]{Data.ControlHz}.Concat(Data.Frequencies).Distinct().ToArray();long next=list[(++recoveryIndex)%list.Length];Request(next,"Searching control/rest",now);Log(now,"Searching control/rest · "+PlanCsv.MHz(next));}
  }
@@ -124,13 +130,36 @@ internal sealed class LcnSurvey
  {
   if(f.LinkValid||f.SlotCorrections!=0||Data.ControlColorCode is int cc&&f.ColorCode!=cc||TrunkSignaling.UnverifiedTierIIIGrant(f) is not {} g)return null;
   bool repeat=lastHint is {} h&&h.Lcn==g.Lcn&&h.Slot==g.Slot&&h.Tg==g.Tg&&(now-h.At).TotalSeconds<=HintRepeatSeconds;
+  var first=repeat?lastHint!.Value.At:now;
   lastHint=(g.Lcn,g.Slot,g.Tg,g.Radio,now);if(!repeat)return null;lastHint=null;
+  // No terminators are readable on RAS sites, so a quiet gap starts a new call identity for the same LCN/slot.
+  string slotKey=$"{g.Lcn}:{g.Slot}";if(lastHintAt.TryGetValue(slotKey,out var previous)&&(now-previous).TotalSeconds>NewCallGapSeconds){Data.Calls.Remove(slotKey);Dirty=true;}lastHintAt[slotKey]=now;
   if(!Data.Observed.Contains(g.Lcn)){Data.Observed.Add(g.Lcn);Dirty=true;}
   if(Passed(g.Lcn)&&!Data.Follow)return null;
   uint? radio=g.Radio is >0 and <0xFFFFF0?g.Radio:null;
-  Log(now,$"RAS hint: LCN {g.Lcn} slot {g.Slot} TG {g.Tg} (unverified grant, repeated) — probing for validated voice");
-  return new SurveyGrant(g.Lcn,g.Slot,g.Tg,radio,f.ColorCode,Call(g.Lcn,g.Slot,g.Tg,radio),now);
+  var grant=new SurveyGrant(g.Lcn,g.Slot,g.Tg,radio,f.ColorCode,Call(g.Lcn,g.Slot,g.Tg,radio),now);
+  if(Carriers==null){Log(now,$"RAS hint: LCN {g.Lcn} slot {g.Slot} TG {g.Tg} (unverified grant, repeated) — probing for validated voice");return grant;}
+  Log(now,$"RAS hint: LCN {g.Lcn} slot {g.Slot} TG {g.Tg} (unverified grant, repeated) — watching candidates for a carrier key-up");
+  awaitingCarrier=(grant,first,now.AddSeconds(CarrierWaitSeconds));EvaluateCarrier(now);return null;
  }
+ // A grant is matched to a carrier only when exactly one candidate (other than control) keyed up from its noise floor
+ // between shortly before the first copy of the grant and now. That match is automatic evidence; the probe still follows.
+ internal CarrierState[] KeyedFor(SurveyGrant g,DateTimeOffset first,DateTimeOffset now)=>(Carriers?.Invoke()??[]).Where(c=>c.InSpan&&c.Keyed&&c.Since>=first.AddSeconds(-CarrierBeforeSeconds)&&c.Since<=now&&c.Hz!=Data.ControlHz&&Data.Frequencies.Contains(c.Hz)&&!Data.Rejected.ContainsKey($"{g.Lcn}:{c.Hz}")).ToArray();
+ private void EvaluateCarrier(DateTimeOffset now)
+ {
+  if(awaitingCarrier is not {} a||Phase!="Control")return;var keyed=KeyedFor(a.Grant,a.First,now);
+  if(keyed.Length==1){awaitingCarrier=null;var c=keyed[0];AddCarrierEvidence(a.Grant,c.Hz,now,(c.Since-a.First).TotalSeconds);BeginProbe(a.Grant,now,c.Hz,"carrier keyed");return;}
+  if(now<a.Until)return;awaitingCarrier=null;
+  Log(now,keyed.Length>1?$"LCN {a.Grant.Lcn}: {keyed.Length} carriers keyed at once ({string.Join(", ",keyed.Select(k=>PlanCsv.MHz(k.Hz)))}); no carrier evidence":$"LCN {a.Grant.Lcn}: no candidate keyed up in the capture");
+  BeginProbe(a.Grant,now);
+ }
+ private void AddCarrierEvidence(SurveyGrant g,long hz,DateTimeOffset now,double delay)
+ {
+  string call="carrier:"+g.Call;if(Data.Evidence.Any(e=>e.Call==call&&e.Lcn==g.Lcn&&e.Hz==hz))return;if(Data.Evidence.Count>=20000)return;
+  Data.Evidence.Add(new(g.Lcn,hz,g.Slot,g.Group,g.Radio,g.ColorCode,call,now,"Match"));Dirty=true;
+  Log(now,$"LCN {g.Lcn}: carrier keyed on {PlanCsv.MHz(hz)} MHz {delay:+0.0;-0.0} s from the grant (TG {g.Group}) · "+Rows().First(r=>r.Lcn==g.Lcn&&r.Hz==hz).Status);
+ }
+ internal void Suggest(int lcn,long hz,DateTimeOffset now){if(!Data.Frequencies.Contains(hz))throw new IOException("Pick one of this site's candidate frequencies.");if(!Data.Observed.Contains(lcn))Data.Observed.Add(lcn);Data.Suggested[lcn]=hz;Dirty=true;Log(now,$"Suggestion: test LCN {lcn} on {PlanCsv.MHz(hz)} MHz first at its next assignment (a suggestion is never evidence)");}
  // Strong CSBKs (slot type clean) that all fail CRC while the Tier III Short LC decodes: Motorola RAS.
  private bool CheckRas(DmrObservation f,DateTimeOffset now)
  {
@@ -173,17 +202,19 @@ internal sealed class LcnSurvey
   Data.Evidence.Add(new(lcn,hz,(lsn-1)%2+1,0,null,cc,call,now,"Match"));if(!Data.Observed.Contains(lcn))Data.Observed.Add(lcn);Dirty=true;
   var row=Rows().First(c=>c.Lcn==lcn&&c.Hz==hz);Log(now,$"Rest self-ID: LSN {lsn} held on {PlanCsv.MHz(hz)} MHz for {RestRunSeconds:0}+ s = repeater {lcn} · {row.Status}");
  }
- private void BeginProbe(SurveyGrant grant,DateTimeOffset now)
+ private void BeginProbe(SurveyGrant grant,DateTimeOffset now,long prefer=0,string why="")
  {
   var available=Data.Frequencies.Where(h=>h!=Data.ControlHz&&!Data.Rejected.ContainsKey($"{grant.Lcn}:{h}")).ToArray();if(available.Length==0)return;var rows=Rows().Where(c=>c.Lcn==grant.Lcn&&c.Hz>0&&Data.Frequencies.Contains(c.Hz)&&!c.Status.StartsWith("Rejected")).OrderByDescending(c=>c.Calls).ToArray();
   bool conflict=rows.Any(c=>c.Status.StartsWith("Conflict"));if(conflict){Log(now,$"LCN {grant.Lcn}: conflicting evidence; review required");return;}
   long hz=rows.FirstOrDefault(c=>c.Status=="Passed")?.Hz??0;
+  if(hz==0&&prefer>0&&available.Contains(prefer))hz=prefer;
+  if(hz==0&&Data.Suggested.TryGetValue(grant.Lcn,out long suggested)){Data.Suggested.Remove(grant.Lcn);Dirty=true;if(available.Contains(suggested)){hz=suggested;why="your suggestion";}}
   if(hz==0){int index=Data.NextCandidate.GetValueOrDefault(grant.Lcn);hz=available[index%available.Length];Data.NextCandidate[grant.Lcn]=(index+1)%available.Length;Dirty=true;
    // Explore all candidates once per call; a known tentative match is revisited on later calls.
    var tentative=rows.FirstOrDefault(c=>c.Calls>0&&!Data.Evidence.Any(e=>e.Call==grant.Call&&e.Lcn==grant.Lcn&&e.Hz==c.Hz&&e.Result=="Match"));if(tentative!=null)hz=tentative.Hz;
   }
   if(Data.Evidence.Any(e=>e.Call==grant.Call&&e.Lcn==grant.Lcn&&e.Hz==hz&&e.Result=="Match"))return;
-  pending=grant;Request(hz,"Tuning probe",now);Log(now,$"Testing LCN {grant.Lcn} / slot {grant.Slot} / TG {grant.Group} at {PlanCsv.MHz(hz)}");
+  pending=grant;Request(hz,"Tuning probe",now);Log(now,$"Testing LCN {grant.Lcn} / slot {grant.Slot} / TG {grant.Group} at {PlanCsv.MHz(hz)}"+(why.Length>0?$" ({why})":""));
  }
  private void ObserveVoice(DmrObservation f,DateTimeOffset now)
  {
@@ -259,12 +290,12 @@ internal sealed class LcnSurvey
  {
   var rows=new List<SurveyRow>();foreach(int lcn in Data.Observed.Order()){
    var groups=Data.Evidence.Where(e=>e.Lcn==lcn).GroupBy(e=>e.Hz).ToArray();if(groups.Length==0){rows.Add(new(lcn,0,0,Data.Required,"Searching","Assignment observed; frequency unresolved"));continue;}
-   foreach(var group in groups){long hz=group.Key;bool rejected=Data.Rejected.ContainsKey($"{lcn}:{hz}");int calls=group.Where(e=>e.Result=="Match").Select(e=>e.Call).Distinct().Count();
+   foreach(var group in groups){long hz=group.Key;bool rejected=Data.Rejected.ContainsKey($"{lcn}:{hz}");int calls=group.Where(e=>e.Result=="Match").Select(e=>e.Call.StartsWith("carrier:")?e.Call[8..]:e.Call).Distinct().Count();int carrier=group.Count(e=>e.Result=="Match"&&e.Call.StartsWith("carrier:"));
     // Rest self-ID episodes: two separate sightings, or one plus a matched call, confirm a Cap+ repeater.
     int rest=group.Where(e=>e.Result=="Match"&&e.Call.StartsWith("rest2:")).Select(e=>e.Call).Distinct().Count(),voiceCalls=calls-rest;
     bool conflict=calls>0&&(Data.Evidence.Any(e=>e.Result=="Match"&&(e.Lcn==lcn&&e.Hz!=hz||e.Hz==hz&&e.Lcn!=lcn)&&!Data.Rejected.ContainsKey($"{e.Lcn}:{e.Hz}"))||group.Any(e=>e.Result=="Contradiction"));
     string state=rejected?"Rejected — user review":!Data.Frequencies.Contains(hz)?"Outside candidate list":conflict?"Conflict — review":calls>=Data.Required||rest>=2||rest>=1&&voiceCalls>=1?"Passed":calls>0?"Tentative":"Inconclusive";
-    rows.Add(new(lcn,hz,calls,Data.Required,state,(rest>0?$"{rest} rest self-ID; ":"")+$"{group.Count(e=>e.Result=="Contradiction")} contradictions; latest "+group.Max(e=>e.Seen).ToString("u")));
+    rows.Add(new(lcn,hz,calls,Data.Required,state,(rest>0?$"{rest} rest self-ID; ":"")+(carrier>0?$"{carrier} carrier key-up; ":"")+$"{group.Count(e=>e.Result=="Contradiction")} contradictions; latest "+group.Max(e=>e.Seen).ToString("u")));
    }
   }return rows.ToArray();
  }
