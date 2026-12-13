@@ -187,6 +187,11 @@ public sealed partial class FrequencyPanel
    string role=document.Roles.GetValueOrDefault(item.FrequencyHz,item.ChannelRoles);string evidence=matching.Length>0?string.Join("; ",matching.Select(r=>$"{r.Status}: {r.Calls}/{r.Required} separate calls")):own?"Survey candidate rejected / no current match":item.EvidenceStatus;
    var updated=item with{ChannelIds=string.Join(", ",ids.Distinct()),ChannelRoles=role,EvidenceStatus=evidence,Tags=item.Tags+(takeOwnership&&!own?"; LCN survey":"")};if(DiscoveryNames.Generated(item.Name))updated=updated with{Name=DiscoveryNames.Label(updated)};updates.Add(updated);
   }
-  var parents=items.Where(i=>!i.IsFolder&&i.SiteScope==document.Scope).Select(i=>i.ParentId).Distinct().ToHashSet();foreach(var folder in items.Where(i=>i.IsFolder&&parents.Contains(i.Id)))updates.Add(folder with{MappingStatus=summary});if(library.UpdateSurveyEntries(updates))Rebuild();if(notify)Notify("Existing site channels updated; custom names and notes retained.");
+  // Field fix (Dec 12): only a folder that is mostly this site's channels is the site's folder. A user folder holding one
+  // channel of the site (the "voice" folder with one Net 5 entry) no longer gets the site's map status; a status written
+  // there by the older rule is cleared.
+  var parents=items.Where(i=>!i.IsFolder&&i.SiteScope==document.Scope).Select(i=>i.ParentId).Distinct().ToHashSet();
+  foreach(var folder in items.Where(i=>i.IsFolder&&parents.Contains(i.Id))){var children=items.Where(i=>!i.IsFolder&&i.ParentId==folder.Id).ToArray();bool site=children.Count(i=>i.SiteScope==document.Scope)*2>=children.Length;
+   if(site)updates.Add(folder with{MappingStatus=summary});else if(folder.MappingStatus.Contains("observed carriers"))updates.Add(folder with{MappingStatus=""});}if(library.UpdateSurveyEntries(updates))Rebuild();if(notify)Notify("Existing site channels updated; custom names and notes retained.");
  }
 }
