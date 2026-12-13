@@ -17,6 +17,7 @@ internal static class AuditBatch2Tests
   using var child=OwnedProcesses.Attach(Process.Start(start)!);
   bool inside=OwnedProcesses.Contains(child);try{child.Kill(true);child.WaitForExit(3000);}catch{}
   check(inside&&OwnedProcesses.Error.Length==0,"Helper processes are placed in M.R.S.'s kill-on-close job, so they end with M.R.S. even after a crash");
+  check(CrashGuard.OnlyCancellation(new AggregateException(new OperationCanceledException(),new TaskCanceledException()))&&!CrashGuard.OnlyCancellation(new AggregateException(new OperationCanceledException(),new IOException("x")))&&CrashGuard.Folder.Contains("MRS-test-crashes"),"Cancelled background operations are not logged as crashes, and test runs keep crash logs out of the user's data folder");
   // A3-2: one failing receiver subscriber no longer ends the receiver; the others still run and it is reported once.
   string crashDir=Path.Combine(root,"rx");using(var rx=new RtlReceiver{CrashFolder=crashDir}){string? status=null;int good=0;rx.Status+=m=>status=m;
    Action bad=()=>throw new InvalidOperationException("synthetic decoder failure");Action ok=()=>good++;var both=(Action)Delegate.Combine(bad,ok)!;

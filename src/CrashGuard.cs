@@ -10,23 +10,28 @@ namespace MRS;
 // and the IDs list, which refuses to save if it did not load cleanly. Unobserved task errors are logged, not fatal.
 internal static class CrashGuard
 {
- internal static readonly string Folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MRS");
- private static int reporting;private static bool installed;
+ // Audit M5 follow-up (Dec 12): self-tests and smoke runs (any argument launch) keep crash logs out of the user's data folder.
+ internal static readonly string Folder=Environment.GetCommandLineArgs().Length==1?Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MRS"):Path.Combine(Path.GetTempPath(),"MRS-test-crashes");
+ private static int reporting;private static bool installed;private static bool sawStart;
+ // A cancelled background operation (for example a socket closed during shutdown) is normal, not a crash.
+ internal static bool OnlyCancellation(AggregateException ex)=>ex.Flatten().InnerExceptions.All(i=>i is OperationCanceledException);
  private static bool Interactive=>Environment.GetCommandLineArgs().Length==1;
  internal static void Install(Application app)
  {
   if(installed)return;installed=true;
-  app.DispatcherUnhandledException+=(_,e)=>OnUiException(app,e);
+  app.DispatcherUnhandledException+=(_,e)=>OnUiException(app,e);app.Activated+=(_,_)=>sawStart=true;
   AppDomain.CurrentDomain.UnhandledException+=(_,e)=>{if(e.ExceptionObject is Exception ex){Write(ex,"Background thread (M.R.S. is closing)");try{IdsBook.Shared.Save();}catch{}}};
-  TaskScheduler.UnobservedTaskException+=(_,e)=>{Write(e.Exception,"Background task (not fatal)");e.SetObserved();};
+  TaskScheduler.UnobservedTaskException+=(_,e)=>{if(!OnlyCancellation(e.Exception))Write(e.Exception,"Background task (not fatal)");e.SetObserved();};
  }
  private static void OnUiException(Application app,DispatcherUnhandledExceptionEventArgs e)
  {
   string log=Write(e.Exception,"User interface");
   if(!Interactive||Interlocked.Exchange(ref reporting,1)==1){return;} // tests and repeat errors: logged; tests keep default behavior
   try{
-   bool started=app.Windows.OfType<MainWindow>().Any(w=>w.IsLoaded);
-   if(!started){
+   bool loaded=app.Windows.OfType<MainWindow>().Any(w=>w.IsLoaded);
+   // An error while M.R.S. is already closing is logged only; the old "could not start" message there was misleading.
+   if(!loaded&&sawStart){e.Handled=true;app.Shutdown(0);return;}
+   if(!loaded){
     MessageBox.Show($"M.R.S. could not start:\n\n{e.Exception.Message}\n\nDetails were saved to:\n{log}\n\nIf this started after a settings change, a .damaged copy of the file may explain it. Send the log to Claude or Codex.","M.R.S. could not start",MessageBoxButton.OK,MessageBoxImage.Error);
     e.Handled=true;app.Shutdown(1);return;
    }
