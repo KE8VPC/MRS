@@ -33,7 +33,7 @@ internal static class TvBandPlanTests
         view.SetPointer(new Point(516,25));
         check(view.ToolTip?.ToString()?.Contains("TV RF 15")==true&&!view.ToolTip.ToString()!.Contains("476.309441")&&view.ToolTip.ToString()!.Contains("73.603"),"TV hover identifies RF 15 and provenance without retired pilot reference");
         long tuned=0;view.TuneRequested+=hz=>tuned=hz;
-        view.ClickAt(new Point(516,25));check(tuned==479000000,"TV reference-bar clicks retain existing spectrum frequency mapping");
+        view.ClickAt(new Point(516,25));check(tuned==0,"TV reference-bar clicks do not tune (band-plan strip is information only, 0.55.8)");
         Capture(view,"ui-tv-band-plan.png");
         view.Configure(view.Settings with{BandPlanAtBottom=true});view.SetPointer(new Point(516,220));
         check(view.ToolTip?.ToString()?.Contains("TV RF 15")==true,"TV hover follows the bottom reference-bar placement");

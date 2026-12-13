@@ -15,7 +15,8 @@ public partial class MainWindow
             "CTCSS / DCS · searching";
         if(enabled && !rfMode)status+=" · audio must retain subaudible frequencies";
         Packets.SetSubaudibleStatus(status);SubaudibleLabel.Text=status;
-        SubaudiblePanel.Visibility=Visibility.Visible;
+        // CTCSS / DCS means nothing on AM/FM broadcast pages (UI audit #19/#42).
+        SubaudiblePanel.Visibility=BroadcastPageSelected?Visibility.Collapsed:Visibility.Visible;
     }
     private async Task RenderSubaudibleSmoke(Action<string> capture)
     {

@@ -64,8 +64,11 @@ public partial class MainWindow
     {
         foreach(var (label,field) in entries)
         {
-            var box=new StackPanel { Margin=new(3) };
-            box.Children.Add(new TextBlock{Text=label,Foreground=Brushes.Gainsboro});
+            // Label beside its field, same height as the buttons in the row (UI audit #45: tiny boxes under floating labels).
+            var box=new StackPanel { Orientation=Orientation.Horizontal, Margin=new(3,3,10,3), VerticalAlignment=VerticalAlignment.Center };
+            box.Children.Add(new TextBlock{Text=label,Foreground=Brushes.Gainsboro,VerticalAlignment=VerticalAlignment.Center,Margin=new(0,0,5,0)});
+            field.VerticalAlignment=VerticalAlignment.Center;
+            if(field is TextBox text){text.MinWidth=Math.Max(text.MinWidth,60);text.Padding=new(4,2,4,2);text.VerticalContentAlignment=VerticalAlignment.Center;}
             box.Children.Add(field);
             row.Children.Add(box);
         }

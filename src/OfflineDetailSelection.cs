@@ -29,7 +29,7 @@ internal sealed class OfflineDetailSelection : IDisposable
    if(path.Length==0)return;
    if(!Path.IsPathFullyQualified(path)||path.StartsWith(@"\\"))throw new IOException("Select a map on a local drive before restoring it automatically");
    await Load(path,false);
-  }catch(Exception ex){lock(sync){if(disposed)return;Status="Saved offline detail unavailable: "+ex.Message;}Changed?.Invoke();}
+  }catch(Exception ex){lock(sync){if(disposed)return;Status=ex is FileNotFoundException or DirectoryNotFoundException?"Offline map detail unavailable: the saved map file is missing":"Offline map detail unavailable: "+ex.Message;}Changed?.Invoke();}
  }
  internal async Task Load(string path,bool remember=true)
  {
