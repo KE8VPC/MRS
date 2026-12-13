@@ -27,7 +27,7 @@ public static class SelfTests
         PagingTests.Run(Check);
         PagingManagementTests.Run(Check);
         DataInspectionTests.Run(Check);
-        AviationUpdateTests.Run(Check); TriggeredRecordingTests.Run(Check); FileBandPlanTests.Run(Check); AviationTests.Run(Check); AdditionalReceiveTests.Run(Check); DmrTests.Run(Check); TrunkTests.Run(Check);
+        AviationUpdateTests.Run(Check); TriggeredRecordingTests.Run(Check); FileBandPlanTests.Run(Check); PlanMarkerHoverTests.Run(Check); AviationTests.Run(Check); AdditionalReceiveTests.Run(Check); DmrTests.Run(Check); TrunkTests.Run(Check);
         ReceiverFeatureTests.Run(Check);
         TvTests.Run(Check);
         RfSpectrumTests.Run(Check);

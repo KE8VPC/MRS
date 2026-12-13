@@ -89,6 +89,11 @@ public sealed class SpectrumView : FrameworkElement
     internal Func<FrequencyItem,string>? MarkerDetails;
     private readonly List<(Rect Bounds,Guid[] Ids)> markerLabelHits=[];
     internal Rect[] MarkerLabelBounds=>markerLabelHits.Select(h=>h.Bounds).ToArray();
+    // Boxes drawn for single-frequency plan markers; hovering anywhere on one reports that marker.
+    private readonly List<(Rect Bounds,double Hz)> planPointHits=[];
+    internal Rect[] PlanPointBounds=>planPointHits.Select(h=>h.Bounds).ToArray();
+    private (double Start,double Span,double Width,double Top) planHitView;
+    private ReferenceToolTip? planTip;
     internal FrequencyItem[] OverlapsAt(Point point){var hit=markerLabelHits.LastOrDefault(h=>h.Bounds.Contains(point));if(hit.Ids!=null){var ids=hit.Ids.ToHashSet();return markers.Where(m=>ids.Contains(m.Id)).ToArray();}return FrequencyAt(point) is {} hz?Overlaps(hz):[];}
 
     internal FrequencyItem[] Overlaps(double hz)=>markers.Where(m=>Math.Abs(m.FrequencyHz-hz)/Span*Math.Max(1,ActualWidth-72)<=8).OrderBy(m=>m.FrequencyHz).ToArray();
@@ -202,12 +207,13 @@ public sealed class SpectrumView : FrameworkElement
     }
     internal long SnapFrequency(double hz){if(settings.SnapMode==4&&current is {} bins&&TuneSnap.SignalCenter(bins,captureStart,captureSpan,hz) is double center)return TuneSnap.RoundBandAware(center);double tolerance=Span*8/Math.Max(1,ActualWidth-72);var channels=FilePlans?.Visible(hz-tolerance,hz+tolerance,settings).Where(m=>m.Low==m.High&&!m.Uplink&&!m.Grid).Select(m=>m.Low)??UsBandPlan.Channels.Select(c=>c.Frequency);return TuneSnap.Apply(hz,settings.SnapMode,settings.SnapStepHz,channels,tolerance);}
     private void CenterZoom(double factor) { var view = View.ZoomAt(settings.Zoom * factor, .5); Configure(settings with { Zoom = view.Zoom, Pan = view.Pan }); }
-    internal void SetPointer(Point? position)
+    internal void SetPointer(Point? position){SetPointerCore(position);SyncPlanTip(position);}
+    private void SetPointerCore(Point? position)
     {
         pointer = position;
         ToolTip = rf && canTune && position is {} tunePoint && FrequencyAt(tunePoint) is {} tuneHz && settings.SnapMode!=0 ? $"Click tunes {SnapFrequency(tuneHz)/1000000.0:F6} MHz (snapped)" : null;
         if(rf&&position is {} markerPoint&&FrequencyAt(markerPoint) is {} markerHz){var entries=OverlapsAt(markerPoint);if(entries.Length>0)ToolTip=string.Join("\n\n",entries.Take(20).Select(m=>MarkerDetails?.Invoke(m)??m.ToString()))+(entries.Length>20?$"\n… {entries.Length-20} more; right-click to inspect":"")+"\nRight-click / Ctrl-click to inspect saved entries";}
-        if (rf && PlanHeight > 0 && position is { } p && InPlan(p) && FrequencyAt(p) is { } hz)
+        if (rf && PlanHeight > 0 && position is { } p && InPlan(p) && (PlanPointAt(p) ?? FrequencyAt(p)) is { } hz)
         {
             if(FilePlans!=null){double tolerance=Span*8/Math.Max(1,ActualWidth-72);ToolTip=string.Join("\n\n",FilePlans.Visible(hz-tolerance,hz+tolerance,settings).Take(20).Select(m=>$"{m.Label} · {m.Plan}\n{m.Detail}"));InvalidateVisual();return;}
             var lines = (settings.ShowBandPlan ? UsBandPlan.VisibleBands(hz, hz + 1) : []).Select(b => $"{b.Name}: {b.Low/1000000.0:0.######}–{b.High/1000000.0:0.######} MHz\n{b.Source}").ToList();
@@ -229,6 +235,21 @@ public sealed class SpectrumView : FrameworkElement
             ToolTip=settings.ShowNifogPlan?new ReferenceToolTip(detail):detail;
         }
         InvalidateVisual();
+    }
+    private double? PlanPointAt(Point p){if(planHitView!=(Start,Span,ActualWidth,PlanTop))return null;int i=planPointHits.FindLastIndex(h=>h.Bounds.Contains(p));return i<0?null:planPointHits[i].Hz;}
+    // WPF only looks at an element's tooltip when the mouse enters it. This view rewrites its tooltip
+    // on every move, so plan details never opened in the field (Dec 13). Open them directly instead.
+    private void SyncPlanTip(Point? position)
+    {
+        if(ToolTip is string blank&&string.IsNullOrWhiteSpace(blank))ToolTip=null;
+        string? text=position is {} p&&InPlan(p)?ToolTip?.ToString():null;
+        if(string.IsNullOrWhiteSpace(text)){if(planTip!=null)planTip.IsOpen=false;return;}
+        bool changed=planTip==null||planTip.ToString()!=text;
+        planTip??=new ReferenceToolTip(text);
+        if(changed){planTip.IsOpen=false;planTip.SetText(text);}
+        ToolTip=planTip;
+        if(IsMouseOver&&PresentationSource.FromVisual(this)!=null&&!planTip.IsOpen)
+        {planTip.PlacementTarget=this;planTip.Placement=System.Windows.Controls.Primitives.PlacementMode.Mouse;planTip.IsOpen=true;}
     }
     public void Push(float[] frame) => PushAt(frame, DisplaySettings.Clock);
     internal void PushAt(float[] frame, double timestamp)
@@ -268,6 +289,7 @@ public sealed class SpectrumView : FrameworkElement
         var background = ColorBrush(settings.Background); var textBrush = ColorBrush(settings.Text);
         dc.DrawRectangle(background, null, new Rect(0, 0, width, height));
         double left = 52, plotWidth = width - 72, top = PlotTop, plotHeight = PlotHeight;
+        planPointHits.Clear();planHitView=(Start,Span,ActualWidth,PlanTop);
         if (PlanHeight > 0)
         {
             if(FilePlans!=null)DrawCsvPlans(dc,left,plotWidth,PlanTop);
@@ -373,7 +395,7 @@ public sealed class SpectrumView : FrameworkElement
         foreach(var group in CsvVisible.GroupBy(m=>(m.Low,m.High)).OrderBy(g=>g.Key.Low)){
             var m=group.First();double x=Math.Max(left,left+View.Fraction(m.Low)*width),right=Math.Min(left+width,left+View.Fraction(m.High)*width);int lane=Array.FindIndex(end,e=>e<=x);if(lane<0)continue;
             string title=m.Label+(group.Count()>1?$" (+{group.Count()-1})":"");var label=Text(title,10,ColorBrush(m.Grid?settings.Grid:settings.Text));double w=m.Low==m.High?Math.Min(label.Width+8,left+width-x):Math.Max(1,right-x);if(w<=0)continue;
-            var rect=new Rect(x,top+lane*21,w,19);var markerColor=m.Color.Length>0?m.Color:settings.Marker;var fill=ColorBrush(markerColor).Clone();fill.Opacity=.15;dc.DrawRectangle(fill,new Pen(ColorBrush(m.Grid?settings.Grid:markerColor),.7),rect);dc.PushClip(new RectangleGeometry(rect));DrawPlanLabel(dc,title,rect,10);dc.Pop();end[lane]=x+w+3;
+            var rect=new Rect(x,top+lane*21,w,19);var markerColor=m.Color.Length>0?m.Color:settings.Marker;var fill=ColorBrush(markerColor).Clone();fill.Opacity=.15;dc.DrawRectangle(fill,new Pen(ColorBrush(m.Grid?settings.Grid:markerColor),.7),rect);if(m.Low==m.High)planPointHits.Add((rect,m.Low));dc.PushClip(new RectangleGeometry(rect));DrawPlanLabel(dc,title,rect,10,m.Low==m.High);dc.Pop();end[lane]=x+w+3;
         }dc.Pop();
     }
     private void DrawCsvChannelLines(DrawingContext dc,double left,double width,double top,double height)
@@ -393,7 +415,7 @@ public sealed class SpectrumView : FrameworkElement
         dc.PushClip(new RectangleGeometry(new Rect(left,top,width,PlanHeight)));
         foreach(var item in items){double x=Math.Max(left,left+View.Fraction(item.Low)*width),right=Math.Min(left+width,left+View.Fraction(item.High)*width);int lane=Array.FindIndex(occupied,end=>end<=x);if(lane<0)continue;
             var label=Text(item.Label,10,ColorBrush(settings.Text));double w=item.High>item.Low?Math.Max(1,right-x):Math.Min(label.Width+8,left+width-x);if(w<=0)continue;
-            var rect=new Rect(x,top+lane*21,w,19);var fill=ColorBrush(settings.Marker).Clone();fill.Opacity=.18;dc.DrawRectangle(fill,new Pen(ColorBrush(settings.Marker),.7),rect);dc.PushClip(new RectangleGeometry(rect));DrawPlanLabel(dc,item.Label,rect,10);dc.Pop();occupied[lane]=x+w+3;}
+            var rect=new Rect(x,top+lane*21,w,19);var fill=ColorBrush(settings.Marker).Clone();fill.Opacity=.18;dc.DrawRectangle(fill,new Pen(ColorBrush(settings.Marker),.7),rect);bool point=!(item.High>item.Low);if(point)planPointHits.Add((rect,item.Low));dc.PushClip(new RectangleGeometry(rect));DrawPlanLabel(dc,item.Label,rect,10,point);dc.Pop();occupied[lane]=x+w+3;}
         dc.Pop();
     }
     private void DrawBandPlan(DrawingContext dc, double left, double width, double top)
@@ -507,16 +529,19 @@ public sealed class SpectrumView : FrameworkElement
         if(entries.Length==0)dc.DrawText(Text("ARRL · no listed recommendation here",10,ColorBrush(settings.Text)),new Point(left+3,top+2));
         dc.Pop();
     }
-    private void DrawPlanLabel(DrawingContext dc,string label,Rect bounds,double size)
+    private void DrawPlanLabel(DrawingContext dc,string label,Rect bounds,double size,bool fitted=false)
     {
         // Keep narrow segments visible without fragments of unreadable text.
-        if(bounds.Width < 42)return;
+        if(!PlanLabelVisible(bounds.Width,fitted))return;
         var text=Text(label,size,ColorBrush(settings.Text));
-        text.MaxTextWidth=bounds.Width-8;
+        text.MaxTextWidth=Math.Max(1,bounds.Width-(fitted?7:8));
         text.MaxLineCount=1;
         text.Trimming=TextTrimming.CharacterEllipsis;
         dc.DrawText(text,new Point(bounds.Left+4,bounds.Top+2));
     }
+    // A single-frequency box is sized to its own name, so the 42 px rule for squeezed ranges
+    // hid every short name (IR 13, VTAC 11) and left an empty square (field, Dec 13).
+    internal static bool PlanLabelVisible(double width,bool fitted)=>width>=(fitted?14:42);
     private float BinValue(float[] values, double fraction, double pixelFraction)
     {
         double start = (View.Frequency(fraction) - captureStart) / captureSpan * values.Length;
