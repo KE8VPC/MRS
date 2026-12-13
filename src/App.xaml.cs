@@ -10,6 +10,7 @@ public partial class App : Application
     {
         base.OnStartup(e);
         CrashGuard.Install(this);
+        WindowFit.Register();
         if(e.Args.Any(argument=>argument.EndsWith("-smoke",StringComparison.Ordinal)))
         {   SmokeRun=true;ShutdownMode=ShutdownMode.OnExplicitShutdown;}
         if(e.Args.Length==2&&e.Args[0]=="--sstv-wav-check")

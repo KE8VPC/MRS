@@ -160,7 +160,7 @@ public partial class MainWindow : Window
         timer.Tick += (_, _) =>
         {
             TickFilePlans();RefreshRxTxIndicator();if(DecoderSetupExpander.IsExpanded)RefreshDecoderSetup();
-            ClockLabel.Text = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd  HH:mm:ss 'UTC'");TickReceiverController();
+            ClockLabel.Text = ClockText(DateTimeOffset.UtcNow);TickReceiverController();
             (float[] Values, double Level, double Time, long Center)? frame;
             lock (frameSync) { frame = latest; latest = null; }
             if (frame is { } item && (!rfMode || item.Center == receiver.AppliedFrequency)) { Spectrum.PushAt(item.Values, item.Time); ProcessActivity(item.Values,item.Time); LevelLabel.Text = $"{(rfMode ? "Audio" : "Input")}: {item.Level:F1} dBFS"; }
@@ -438,7 +438,7 @@ public partial class MainWindow : Window
         {
             engine.SetEndpointMonitoring(!hdListening && !tvActive && MonitorCheck.IsChecked == true && OutputDevices.SelectedItem is OutputEndpoint, (OutputDevices.SelectedItem as OutputEndpoint)?.Id);
             OutputDevices.IsEnabled = true;
-            OutputStatus.Text = engine.Monitor ? "Monitoring: " + ((OutputEndpoint)OutputDevices.SelectedItem).Name : MonitorCheck.IsChecked == true ? "Select an available output to enable monitoring." : "Monitoring off.";
+            OutputStatus.Text = engine.Monitor ? "" : MonitorCheck.IsChecked == true ? "Select an available output to enable monitoring." : "Monitoring off.";
             if(tvActive)OutputStatus.Text="Analog monitoring paused while TV decoding is active.";
             else if(hdListening)OutputStatus.Text="Analog monitoring paused while HD plays on the Windows default output.";
         }

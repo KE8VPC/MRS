@@ -63,15 +63,23 @@ public sealed partial class FrequencyPanel : UserControl
         Button("Saving & organization…",()=>CreateOrganizationWindow().ShowDialog());
         Button("Clean up…",()=>CreateCleanupWindow().ShowDialog());
         Button("Review discoveries",()=>CreatePendingDiscoveryWindow().ShowDialog());
-        toolbar.Children.Add(discoveryPolicy);discoveryPolicy.SelectionChanged+=(_,_)=>{if(!syncingPolicy&&library!=null)Attempt(()=>{library.SetDiscoveryPolicy(discoveryPolicy.SelectedIndex==1);Notify("Auto-save policy saved");});};
+        // Less-used actions go into a "⋯" menu so the list gets the height (UI audit #18).
+        var moreTitles=new[]{"Show markers","Hide markers","Reload","Import / export","Website sync","Saving & organization…","Clean up…","Review discoveries"};
+        var moreButtons=toolbar.Children.OfType<Button>().Where(b=>b.Content is string text&&moreTitles.Contains(text)).ToList();
+        foreach(var hidden in moreButtons)toolbar.Children.Remove(hidden);
+        var more=new Button{Content="⋯",Padding=new Thickness(10,4,10,4),Margin=new Thickness(0,0,6,6),ToolTip="Show/hide markers, reload, import/export, website sync, saving & organization, clean up, review discoveries"};
+        System.Windows.Automation.AutomationProperties.SetName(more,"More frequency actions");
+        more.Click+=(_,_)=>{var menu=new ContextMenu();foreach(var source in moreButtons){var item=new MenuItem{Header=source.Content};item.Click+=(_,_)=>source.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));menu.Items.Add(item);}menu.PlacementTarget=more;menu.IsOpen=true;};
+        toolbar.Children.Add(more);
+        toolbar.Children.Add(discoveryPolicy);toolbar.Children.Add(HelpWindow.HelpButton("frequencies.md","Frequencies: selecting, tuning, editing, organizing and scanning folders."));discoveryPolicy.SelectionChanged+=(_,_)=>{if(!syncingPolicy&&library!=null)Attempt(()=>{library.SetDiscoveryPolicy(discoveryPolicy.SelectedIndex==1);Notify("Auto-save policy saved");});};
         var filter = new StackPanel(); DockPanel.SetDock(filter, Dock.Top); dock.Children.Add(filter);
-        filter.Children.Add(new TextBlock { Text = "Search frequencies, names, notes or protocols", Foreground = Brushes.LightSteelBlue, FontSize = 12, TextWrapping = TextWrapping.Wrap }); filter.Children.Add(search);
+        search.ToolTip = "Search frequencies, names, notes or protocols"; System.Windows.Automation.AutomationProperties.SetName(search, "Search frequencies, names, notes or protocols"); search.Margin = new Thickness(0, 2, 0, 4); filter.Children.Add(search);
         // Debounced (0.55.4 field: typing fast into search lost characters while the tree rebuilt on every key).
         var searchDelay=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(250)};
         searchDelay.Tick+=(_,_)=>{searchDelay.Stop();selection.Clear();anchor=null;Rebuild();};
         search.TextChanged += (_, _) => {searchDelay.Stop();searchDelay.Start();};
-        var lower = new StackPanel(); var lowerScroll=new ScrollViewer{Content=lower,MaxHeight=220,VerticalScrollBarVisibility=ScrollBarVisibility.Auto}; DockPanel.SetDock(lowerScroll, Dock.Bottom); dock.Children.Add(lowerScroll);
-        lower.Children.Add(new Expander{Header="Saved-folder scan controls",Content=ScanControls,IsExpanded=true,Foreground=Brushes.LightSteelBlue});
+        var lower = new StackPanel(); var lowerScroll=new ScrollViewer{Content=lower,MaxHeight=170,VerticalScrollBarVisibility=ScrollBarVisibility.Auto}; DockPanel.SetDock(lowerScroll, Dock.Bottom); dock.Children.Add(lowerScroll);
+        lower.Children.Add(new Expander{Header="Saved-folder scan controls",Content=ScanControls,IsExpanded=false,Foreground=Brushes.LightSteelBlue});
         lower.Children.Add(new ScrollViewer { Content = details, MaxHeight = 160, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }); lower.Children.Add(status);
         dock.Children.Add(tree);
         tree.SelectedItemChanged += (_, _) => { if(!selecting && (tree.SelectedItem as TreeViewItem)?.Tag is FrequencyItem item){focusedId=item.Id;SelectMany(item.Id,Keyboard.Modifiers);} ShowDetails(); };
@@ -209,7 +217,7 @@ public sealed partial class FrequencyPanel : UserControl
     public void Initialize(string file, string? legacy = null)
     {
         Release(); path = file; legacyPath = legacy ?? legacyPath;
-        try { library = new FrequencyLibrary(file); if (legacyPath != null) library.ImportReceiverB(legacyPath); FrequencyLibrary.Saved += LibrarySaved; syncingPolicy=true;discoveryPolicy.SelectedIndex=library.UpdateExistingOnly?1:0;syncingPolicy=false;Rebuild(); Notify("Single-click to select; double-click to tune. Edit or F2 opens the selected entry. Ctrl-click toggles; Shift-click/arrows select a range. Ctrl-arrows move focus; Ctrl-Space toggles. Delete removes selection; Undo restores. Drag single entries to organize."); }
+        try { library = new FrequencyLibrary(file); if (legacyPath != null) library.ImportReceiverB(legacyPath); FrequencyLibrary.Saved += LibrarySaved; syncingPolicy=true;discoveryPolicy.SelectedIndex=library.UpdateExistingOnly?1:0;syncingPolicy=false;Rebuild(); Notify("Ready. Double-click tunes; F2 edits; ? explains selection keys."); }
         catch (Exception ex) { library = null; tree.Items.Clear(); status.Text = "Library not loaded: " + ex.Message + " Original file preserved."; Changed?.Invoke(); }
     }
     private Guid? Destination() => Selected is { } item ? item.IsFolder ? item.Id : item.ParentId : null;
@@ -298,7 +306,7 @@ public sealed partial class FrequencyPanel : UserControl
     private void ShowDetails()
     {
         if(selection.Count>1){details.Text=$"{selection.Count} selected. Delete removes selected folders and contents. Undo restores the batch.";return;}
-        if (Selected is not { } item) { details.Text = "Single-click to select. Edit or F2 opens the editor; double-click or Tune tunes the receiver."; return; }
+        if (Selected is not { } item) { details.Text = ""; return; }
         details.Text = item.IsFolder ? $"{item.Name}\nFolder visibility also controls child RF markers." : $"{item}\nModulation: {item.Modulation}\n{item.Signaling}\nTags: {item.Tags}\n{item.Notes}\nProtocol labels do not enable decoding.";
         if(item.DmrIdentifiers?.Length>0)details.Text+="\nDMR observations: "+item.DmrIdentifiers.Replace("\n","; ");
         if(item.Activity is {} activity)details.Text+=$"\nRF activity: {activity.Hits} bursts · {activity.AboveFloorDb:0.0} dB above estimated floor\nOccupied estimate: {activity.OccupiedHz/1000:0.##} kHz\nFirst UTC: {activity.FirstSeen:u}\nLast UTC: {activity.LastSeen:u} · Receiver {activity.Receiver}";

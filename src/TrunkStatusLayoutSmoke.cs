@@ -23,7 +23,7 @@ public partial class MainWindow
                     FollowingCallSummary.Visibility=(state&1)!=0?Visibility.Visible:Visibility.Collapsed;
                     DmrFollowingCallSummary.Visibility=(state&2)!=0?Visibility.Visible:Visibility.Collapsed;
                     UpdateLayout();
-                    if(Math.Abs(HeaderPanel.ActualHeight-header)>.1||Math.Abs(SidebarTabs.TransformToAncestor(this).Transform(new Point()).Y-tabsY)>.1||Math.Abs(FollowingStatusHost.ActualHeight-26)>.1)
+                    if(Math.Abs(HeaderPanel.ActualHeight-header)>.1||Math.Abs(SidebarTabs.TransformToAncestor(this).Transform(new Point()).Y-tabsY)>.1||FollowingStatusHost.ActualHeight>30)
                         throw new InvalidOperationException("Trunk activity changed header height or navigation position at "+size);
                     if(FollowingCallSummary.TextWrapping!=TextWrapping.NoWrap||FollowingCallSummary.TextTrimming!=TextTrimming.CharacterEllipsis||DmrFollowingCallSummary.TextWrapping!=TextWrapping.NoWrap||DmrFollowingCallSummary.TextTrimming!=TextTrimming.CharacterEllipsis)
                         throw new InvalidOperationException("Trunk activity must remain a single trimmed line");

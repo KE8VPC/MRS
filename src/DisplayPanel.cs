@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
@@ -7,6 +7,9 @@ using System.Windows.Media;
 using System.Windows.Threading;
 
 namespace MRS;
+// Display tab, compact layout (UI audit Dec 13, #55/#56): two-column groups, number boxes instead of
+// full-width sliders, manual levels shown only while Auto is off, explanations in tooltips, and the
+// single Bandplans manager (MainWindow fills BandManagerHost).
 public sealed class DisplayPanel : UserControl
 {
     private sealed record State(int Version, DisplaySettings Current, Dictionary<string, DisplaySettings> Presets);
@@ -15,12 +18,15 @@ public sealed class DisplayPanel : UserControl
     private readonly List<Action<DisplaySettings>> refresh = new();
     private readonly DispatcherTimer saveTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = Brushes.LightSteelBlue, Margin = new Thickness(0, 8, 0, 0) };
-    private readonly ComboBox presetList = new();
-    private readonly ComboBox viewBandwidth = new();
+    private readonly ComboBox presetList = new() { MinWidth = 140 };
+    private readonly ComboBox viewBandwidth = new() { MinWidth = 150 };
+    private readonly Expander bandplans = new() { Header = "Bandplans", Foreground = Brushes.White, IsExpanded = true, Margin = new Thickness(0, 10, 0, 0) };
+    internal ContentControl BandManagerHost { get; } = new();
     private double captureSpan = 24000;
     private sealed record SpanChoice(double Hz, string Label) { public override string ToString() => Label; }
     internal void SetCaptureSpan(double span) { captureSpan = span; Reflect(settings); }
     internal void SelectViewSpan(double hz) => Publish(settings with { Zoom = Math.Clamp(captureSpan / hz, 1, 4096) });
+    internal void ShowBandplans() { bandplans.IsExpanded = true; bandplans.BringIntoView(); }
     private void RefreshBandwidth(DisplaySettings value)
     {
         double visible = captureSpan / value.Zoom;
@@ -35,87 +41,132 @@ public sealed class DisplayPanel : UserControl
     private bool updating, writable = true;
     public event Action<DisplaySettings>? Changed;
     public event Action? ClearPeakRequested;
+#pragma warning disable CS0067 // kept for callers; the manager now lives inside this panel
     public event Action? ManagePlansRequested;
+#pragma warning restore CS0067
     public DisplayPanel()
     {
         var body = new StackPanel { Margin = new Thickness(8) };
         Content = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        body.Children.Add(new TextBlock { Text = "Display only · does not retune or change audio", TextWrapping = TextWrapping.Wrap, Foreground = Brushes.LightSteelBlue, FontSize = 12 });
-        StackPanel Group(string title)
+        ToolTip = "Display only: nothing here retunes the receiver or changes audio.";
+        Expander Box(string title, Panel content, Thickness margin) => new() { IsExpanded = true, Header = title, Foreground = Brushes.White, Content = content, Margin = margin };
+        StackPanel Group(string title) { var stack = new StackPanel(); body.Children.Add(Box(title, stack, new Thickness(0, 10, 0, 0))); return stack; }
+        WrapPanel Row(Panel parent) { var row = new WrapPanel(); parent.Children.Add(row); return row; }
+        TextBlock Label(Panel panel, string text, string tip = "") { var label = new TextBlock { Text = text, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 6, 4, 0) }; if (tip.Length > 0) label.ToolTip = tip; panel.Children.Add(label); return label; }
+        void Button(Panel panel, string title, Action action, string tip = "")
         {
-            var stack = new StackPanel(); body.Children.Add(new Expander { IsExpanded = true, Header = title, Foreground = Brushes.White, Content = stack, Margin = new Thickness(0, 12, 0, 0) }); return stack;
-        }
-        void Button(Panel panel, string title, Action action)
-        {
-            var button = new Button { Content = title, Padding = new Thickness(8, 5, 8, 5), Margin = new Thickness(0, 6, 5, 0) };
+            var button = new Button { Content = title, Padding = new Thickness(8, 3, 8, 3), Margin = new Thickness(0, 6, 6, 0) };
+            if (tip.Length > 0) button.ToolTip = tip;
             button.Click += (_, _) => action(); panel.Children.Add(button);
         }
-        void Slider(Panel panel, string title, double min, double max, Func<DisplaySettings, double> get, Func<DisplaySettings, double, DisplaySettings> set, string units = "")
+        void Number(Panel panel, string title, string units, double min, double max, double step, Func<DisplaySettings, double> get, Func<DisplaySettings, double, DisplaySettings> set, string tip = "")
         {
-            var label = new TextBlock { Foreground = Brushes.White, Margin = new Thickness(0, 8, 0, 0) }; panel.Children.Add(label);
-            var slider = new Slider { Minimum = min, Maximum = max, SmallChange = (max - min) / 100, LargeChange = (max - min) / 10, Value = get(settings) };
-            System.Windows.Automation.AutomationProperties.SetName(slider, title);
-            double wheelStep=title switch {"Zoom"=>.1,"Pan across captured span"=>.5,"Visible history (smaller = faster)"=>1,"Display refresh limit"=>1,"Spectrum averaging"=>.05,_=>.5};
-            SliderWheel.Enable(slider,wheelStep,extraFine:title!="Display refresh limit");
-            panel.Children.Add(slider);
-            refresh.Add(value => { slider.Value = get(value); label.Text = $"{title}: {get(value):0.##}{units}"; });
-            slider.ValueChanged += (_, _) => { if (!updating) Publish(set(settings, slider.Value)); };
+            Label(panel, title, tip);
+            var box = new TextBox { Width = 54, Padding = new Thickness(3, 1, 3, 1), Margin = new Thickness(0, 6, 3, 0), VerticalContentAlignment = VerticalAlignment.Center, ToolTip = (tip.Length > 0 ? tip + "\n" : "") + $"{min:0.##} to {max:0.##} {units}. Enter applies." };
+            System.Windows.Automation.AutomationProperties.SetName(box, title);
+            panel.Children.Add(box);
+            panel.Children.Add(new TextBlock { Text = units, Foreground = Brushes.LightSteelBlue, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 6, 12, 0) });
+            string Shown(DisplaySettings s) => get(s).ToString("0.##", CultureInfo.InvariantCulture);
+            refresh.Add(s => { if (!box.IsKeyboardFocused) box.Text = Shown(s); });
+            void Commit()
+            {
+                if (updating) return;
+                if (double.TryParse(box.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) && double.IsFinite(value))
+                {
+                    value = Math.Clamp(Math.Round(Math.Round(value / step) * step, 6), min, max);
+                    if (Math.Abs(value - get(settings)) > 1e-9) Publish(set(settings, value));
+                }
+                box.Text = Shown(settings);
+            }
+            box.KeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Enter) { Commit(); e.Handled = true; } };
+            box.LostKeyboardFocus += (_, _) => Commit();
         }
-        void Check(Panel panel, string title, Func<DisplaySettings, bool> get, Func<DisplaySettings, bool, DisplaySettings> set)
+        CheckBox Check(Panel panel, string title, Func<DisplaySettings, bool> get, Func<DisplaySettings, bool, DisplaySettings> set, string tip = "")
         {
-            var check = new CheckBox { Content = title, Foreground = Brushes.White, Margin = new Thickness(0, 8, 0, 0) }; panel.Children.Add(check);
+            var check = new CheckBox { Content = title, Foreground = Brushes.White, Margin = new Thickness(0, 7, 12, 0), VerticalAlignment = VerticalAlignment.Center }; if (tip.Length > 0) check.ToolTip = tip; panel.Children.Add(check);
             refresh.Add(value => check.IsChecked = get(value));
             check.Checked += (_, _) => { if (!updating) Publish(set(settings, true)); }; check.Unchecked += (_, _) => { if (!updating) Publish(set(settings, false)); };
+            return check;
         }
-        var detail = Group("RF spectrum detail");
-        var resolution = new ComboBox { ItemsSource = RfSpectrumAnalyzer.Sizes, ItemStringFormat = "{0:N0} points" };
-        System.Windows.Automation.AutomationProperties.SetName(resolution,"RF FFT points");
+
+        // RF detail | View, side by side.
+        var pair = new Grid(); pair.ColumnDefinitions.Add(new ColumnDefinition()); pair.ColumnDefinitions.Add(new ColumnDefinition()); body.Children.Add(pair);
+        var detail = new StackPanel(); var detailBox = Box("RF spectrum detail", detail, new Thickness(0, 4, 6, 0)); pair.Children.Add(detailBox);
+        var resolution = new ComboBox { ItemsSource = RfSpectrumAnalyzer.Sizes, ItemStringFormat = "{0:N0} points", Margin = new Thickness(0, 6, 0, 0), ToolTip = "More points show finer RF detail and use more CPU and memory. The actual Hz per bin is shown below the RF plot. Zoom magnifies existing bins; audio and recording continue." };
+        System.Windows.Automation.AutomationProperties.SetName(resolution, "RF FFT points");
         detail.Children.Add(resolution);
-        var resolutionText=new TextBlock{TextWrapping=TextWrapping.Wrap,Foreground=Brushes.LightSteelBlue,FontSize=11,Margin=new Thickness(0,5,0,0)};detail.Children.Add(resolutionText);
-        refresh.Add(s=>{resolution.SelectedItem=s.RfFftSize;resolutionText.Text="More points reveal finer RF detail and use more CPU/memory. Actual Hz/bin is shown below the RF plot. Zoom magnifies existing bins; audio and recording continue.";});
-        resolution.SelectionChanged+=(_,_)=>{if(!updating && resolution.SelectedItem is int size)Publish(settings with{RfFftSize=size});};
-        var view = Group("Zoom / pan");
-        view.Children.Add(new TextBlock { Text = "View bandwidth", Margin = new Thickness(0, 6, 0, 4) });
+        refresh.Add(s => resolution.SelectedItem = s.RfFftSize);
+        resolution.SelectionChanged += (_, _) => { if (!updating && resolution.SelectedItem is int size) Publish(settings with { RfFftSize = size }); };
+        var view = new StackPanel(); var viewBox = Box("View", view, new Thickness(6, 4, 0, 0)); Grid.SetColumn(viewBox, 1); pair.Children.Add(viewBox);
+        viewBandwidth.Margin = new Thickness(0, 6, 0, 0);
+        viewBandwidth.ToolTip = "Visible bandwidth (zoom). On the spectrum: wheel zooms at the pointer, Shift+wheel or drag pans, click tunes, Ctrl+click selects a saved marker, Home resets. Full span, centering and zoom buttons are on the spectrum toolbar.";
         view.Children.Add(viewBandwidth);
         System.Windows.Automation.AutomationProperties.SetName(viewBandwidth, "Visible spectrum and waterfall bandwidth");
         refresh.Add(RefreshBandwidth);
         viewBandwidth.SelectionChanged += (_, _) => { if (!updating && viewBandwidth.SelectedItem is SpanChoice choice) SelectViewSpan(choice.Hz); };
-        Slider(view, "Zoom", 1, 4096, s => s.Zoom, (s, v) => s with { Zoom = v }, "×");
-        Slider(view, "Pan across captured span", 0, 100, s => s.Pan * 100, (s, v) => s with { Pan = v / 100 }, "%");
-        Button(view, "Full span / center", () => Publish(settings with { Zoom = 1, Pan = .5 }));
-        Button(view, "Center on tuned RF frequency", () => Publish(settings with { Pan = .5 }));
-        view.Children.Add(new TextBlock { Text = "Wheel: zoom at pointer. Shift+wheel: pan. RF click: tune; Ctrl+click: select marker. Tab-focus the plot for +/- or arrows; Home resets.", TextWrapping = TextWrapping.Wrap, Foreground = Brushes.LightSteelBlue, FontSize = 11, Margin = new Thickness(0, 8, 0, 0) });
-        var plan = Group("Bandplans");
-        Check(plan,"Show bandplans",s=>!s.HidePlans,(s,v)=>s with{HidePlans=!v});
-        Check(plan,"Show channel markers",s=>s.ShowChannelMarkers,(s,v)=>s with{ShowChannelMarkers=v});
-        Button(plan,"Manage bandplans...",()=>ManagePlansRequested?.Invoke());
-        var level = Group("Display gain / contrast");
-        Slider(level, "Display gain", -40, 40, s => s.GainDb, (s, v) => s with { GainDb = v }, " dB");
-        Check(level, "Auto spectrum scale", s => s.AutoSpectrum, (s, v) => s with { AutoSpectrum = v });
-        Slider(level, "Spectrum top (manual)", -100, 40, s => s.SpectrumTop, (s, v) => s with { SpectrumTop = v }, " dB");
-        Slider(level, "Spectrum range (manual)", 20, 140, s => s.SpectrumRange, (s, v) => s with { SpectrumRange = v }, " dB");
-        Check(level, "Auto waterfall levels", s => s.AutoWater, (s, v) => s with { AutoWater = v });
-        Slider(level, "Waterfall floor (manual)", -140, 10, s => s.WaterLow, (s, v) => s with { WaterLow = v }, " dB");
-        Slider(level, "Waterfall ceiling (manual)", -130, 20, s => s.WaterHigh, (s, v) => s with { WaterHigh = v }, " dB");
+
+        // Bandplans: the one place for every bandplan setting; the manager below is supplied by MainWindow.
+        var plans = new StackPanel(); bandplans.Content = plans; body.Children.Add(bandplans);
+        var planRow = Row(plans);
+        Check(planRow, "Show strip", s => !s.HidePlans, (s, v) => s with { HidePlans = !v }, "Band-plan strip above the spectrum. Information only: hover shows details, clicks do not tune.");
+        Check(planRow, "Channel markers", s => s.ShowChannelMarkers, (s, v) => s with { ShowChannelMarkers = v });
+        Check(planRow, "Expanded details", s => s.ExpandPlans, (s, v) => s with { ExpandPlans = v }, "Separate labelled rows per reference plan instead of the compact strip.");
+        Check(planRow, "Strip below spectrum", s => s.BandPlanAtBottom, (s, v) => s with { BandPlanAtBottom = v });
+        plans.Children.Add(BandManagerHost);
+
+        // Gain / contrast: manual levels only while Auto is off.
+        var level = Group("Gain / contrast");
+        var gainRow = Row(level);
+        Number(gainRow, "Gain", "dB", -40, 40, .5, s => s.GainDb, (s, v) => s with { GainDb = v }, "Display gain; does not change receiver gain or audio.");
+        var spectrumRow = Row(level);
+        Check(spectrumRow, "Auto spectrum", s => s.AutoSpectrum, (s, v) => s with { AutoSpectrum = v });
+        var manualSpectrum = new WrapPanel(); spectrumRow.Children.Add(manualSpectrum);
+        Number(manualSpectrum, "Top", "dB", -100, 40, 1, s => s.SpectrumTop, (s, v) => s with { SpectrumTop = v });
+        Number(manualSpectrum, "Range", "dB", 20, 140, 1, s => s.SpectrumRange, (s, v) => s with { SpectrumRange = v });
+        refresh.Add(s => manualSpectrum.Visibility = s.AutoSpectrum ? Visibility.Collapsed : Visibility.Visible);
+        var waterRow = Row(level);
+        Check(waterRow, "Auto waterfall", s => s.AutoWater, (s, v) => s with { AutoWater = v });
+        var manualWater = new WrapPanel(); waterRow.Children.Add(manualWater);
+        Number(manualWater, "Floor", "dB", -140, 10, 1, s => s.WaterLow, (s, v) => s with { WaterLow = v });
+        Number(manualWater, "Ceiling", "dB", -130, 20, 1, s => s.WaterHigh, (s, v) => s with { WaterHigh = v });
+        refresh.Add(s => manualWater.Visibility = s.AutoWater ? Visibility.Collapsed : Visibility.Visible);
+
+        // Speed / smoothing.
         var speed = Group("Speed / smoothing");
-        Slider(speed, "Visible history (smaller = faster)", 5, 120, s => s.HistorySeconds, (s, v) => s with { HistorySeconds = v }, " s");
-        Slider(speed, "Display refresh limit", 2, 30, s => s.RefreshFps, (s, v) => s with { RefreshFps = (int)Math.Round(v) }, " fps");
-        Slider(speed, "Spectrum averaging", 0, 5, s => s.AveragingSeconds, (s, v) => s with { AveragingSeconds = v }, " s");
-        Check(speed, "Peak hold", s => s.PeakHold, (s, v) => s with { PeakHold = v });
-        Button(speed, "Clear held peak", () => ClearPeakRequested?.Invoke());
+        var speedRow = Row(speed);
+        Number(speedRow, "History", "s", 5, 120, 1, s => s.HistorySeconds, (s, v) => s with { HistorySeconds = v }, "Waterfall history shown. Smaller scrolls faster.");
+        Number(speedRow, "Refresh", "fps", 2, 30, 1, s => s.RefreshFps, (s, v) => s with { RefreshFps = (int)Math.Round(v) }, "Display refresh limit.");
+        Number(speedRow, "Averaging", "s", 0, 5, .05, s => s.AveragingSeconds, (s, v) => s with { AveragingSeconds = v });
+        var peakRow = Row(speed);
+        Check(peakRow, "Peak hold", s => s.PeakHold, (s, v) => s with { PeakHold = v });
+        Button(peakRow, "Clear held peak", () => ClearPeakRequested?.Invoke());
+
+        // Themes / palettes.
         var themes = Group("Themes / palettes");
-        var theme = new ComboBox { ItemsSource = new[] { "Dark", "Light", "High contrast", "Amber", "Hot signals" } }; themes.Children.Add(theme);
+        var themeRow = Row(themes);
+        Label(themeRow, "Theme");
+        var theme = new ComboBox { ItemsSource = new[] { "Dark", "Light", "High contrast", "Amber", "Hot signals" }, MinWidth = 110, Margin = new Thickness(0, 6, 12, 0) }; themeRow.Children.Add(theme);
+        System.Windows.Automation.AutomationProperties.SetName(theme, "Theme");
         theme.SelectionChanged += (_, _) => { if (theme.SelectedItem is string name) Publish(settings.ColorsFrom(DisplaySettings.Theme(name))); };
-        themes.Children.Add(new TextBlock { Text = "Waterfall palette", Margin = new Thickness(0, 8, 0, 4) });
-        var palette = new ComboBox { ItemsSource = DisplaySettings.Palettes }; themes.Children.Add(palette);
+        Label(themeRow, "Palette");
+        var palette = new ComboBox { ItemsSource = DisplaySettings.Palettes, MinWidth = 110, Margin = new Thickness(0, 6, 0, 0) }; themeRow.Children.Add(palette);
+        System.Windows.Automation.AutomationProperties.SetName(palette, "Waterfall palette");
         refresh.Add(s => palette.SelectedItem = s.Palette);
         palette.SelectionChanged += (_, _) => { if (!updating && palette.SelectedItem is string value) Publish(settings with { Palette = value }); };
-        Check(themes, "Gradient spectrum by signal level", s => s.GradientTrace, (s, v) => s with { GradientTrace = v });
-        var colors = new StackPanel(); themes.Children.Add(new Expander { Header = "Custom colors (#RRGGBB)", Content = colors, Foreground = Brushes.White, Margin = new Thickness(0, 10, 0, 0) });
+        var themeChecks = Row(themes);
+        Check(themeChecks, "Gradient trace", s => s.GradientTrace, (s, v) => s with { GradientTrace = v }, "Color the spectrum trace by signal level.");
+        Check(themeChecks, "Entry marker colors", s => s.UseEntryColors, (s, v) => s with { UseEntryColors = v }, "Use each saved entry's own marker color.");
+        var colors = new StackPanel(); themes.Children.Add(new Expander { Header = "Custom colors (#RRGGBB)", Content = colors, Foreground = Brushes.White, Margin = new Thickness(0, 8, 0, 0) });
+        var colorGrid = new Grid(); colorGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); colorGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(90) }); colorGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); colorGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(90) }); colors.Children.Add(colorGrid);
+        int colorIndex = 0;
         void Color(string title, Func<DisplaySettings, string> get, Func<DisplaySettings, string, DisplaySettings> set)
         {
-            colors.Children.Add(new TextBlock { Text = title, Margin = new Thickness(0, 7, 0, 3) });
-            var input = new TextBox { Padding = new Thickness(5) }; colors.Children.Add(input); refresh.Add(s => { if (!input.IsKeyboardFocused) input.Text = get(s); });
+            int row = colorIndex / 2, column = colorIndex % 2 * 2; colorIndex++;
+            if (colorGrid.RowDefinitions.Count <= row) colorGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var label = new TextBlock { Text = title, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(column == 0 ? 0 : 10, 5, 6, 0) }; Grid.SetRow(label, row); Grid.SetColumn(label, column); colorGrid.Children.Add(label);
+            var input = new TextBox { Padding = new Thickness(3, 1, 3, 1), Margin = new Thickness(0, 5, 0, 0) }; Grid.SetRow(input, row); Grid.SetColumn(input, column + 1); colorGrid.Children.Add(input);
+            System.Windows.Automation.AutomationProperties.SetName(input, title);
+            refresh.Add(s => { if (!input.IsKeyboardFocused) input.Text = get(s); });
             input.TextChanged += (_, _) =>
             {
                 if (updating) return;
@@ -124,20 +175,26 @@ public sealed class DisplayPanel : UserControl
             };
             input.LostKeyboardFocus += (_, _) => { updating = true; input.Text = get(settings); input.Background = Brushes.White; updating = false; };
         }
-        Color("Plot background", s => s.Background, (s, v) => s with { Background = v }); Color("Grid", s => s.Grid, (s, v) => s with { Grid = v });
-        Color("Text / tick labels", s => s.Text, (s, v) => s with { Text = v }); Color("Spectrum trace", s => s.Trace, (s, v) => s with { Trace = v });
+        Color("Background", s => s.Background, (s, v) => s with { Background = v }); Color("Grid", s => s.Grid, (s, v) => s with { Grid = v });
+        Color("Text / ticks", s => s.Text, (s, v) => s with { Text = v }); Color("Trace", s => s.Trace, (s, v) => s with { Trace = v });
         Color("Held peak", s => s.Peak, (s, v) => s with { Peak = v }); Color("Hover cursor", s => s.Cursor, (s, v) => s with { Cursor = v });
-        Color("Tuned frequency", s => s.Tuned, (s, v) => s with { Tuned = v }); Color("Saved markers / labels", s => s.Marker, (s, v) => s with { Marker = v });
-        Check(themes, "Use each saved entry’s marker color", s => s.UseEntryColors, (s, v) => s with { UseEntryColors = v });
-        var preset = Group("Saved display presets"); preset.Children.Add(presetList);
-        var presetName = new TextBox { Padding = new Thickness(5), Margin = new Thickness(0, 8, 0, 0), ToolTip = "Name for your display preset" }; preset.Children.Add(presetName);
-        Button(preset, "Save as named preset", () =>
+        Color("Tuned frequency", s => s.Tuned, (s, v) => s with { Tuned = v }); Color("Saved markers", s => s.Marker, (s, v) => s with { Marker = v });
+
+        // Presets.
+        var preset = Group("Saved display presets");
+        var loadRow = Row(preset);
+        presetList.Margin = new Thickness(0, 6, 6, 0); loadRow.Children.Add(presetList);
+        System.Windows.Automation.AutomationProperties.SetName(presetList, "Saved display presets");
+        Button(loadRow, "Load", () => { if (presetList.SelectedItem is string name) LoadPreset(name); }, "Load the selected preset");
+        Button(loadRow, "Reset defaults", () => Publish(new DisplaySettings()), "Reset display settings to defaults");
+        var saveRow = Row(preset);
+        var presetName = new TextBox { Width = 140, Padding = new Thickness(3, 1, 3, 1), Margin = new Thickness(0, 6, 6, 0), ToolTip = "Name for your display preset" }; saveRow.Children.Add(presetName);
+        System.Windows.Automation.AutomationProperties.SetName(presetName, "Preset name");
+        Button(saveRow, "Save as preset", () =>
         {
             string name = presetName.Text.Trim(); if (name.Length is < 1 or > 80) { status.Text = "Enter a preset name (1–80 characters)."; return; }
             SavePreset(name);
         });
-        Button(preset, "Load selected preset", () => { if (presetList.SelectedItem is string name) LoadPreset(name); });
-        Button(preset, "Reset display defaults", () => Publish(new DisplaySettings()));
         body.Children.Add(status);
         saveTimer.Tick += (_, _) => { saveTimer.Stop(); Save(); };
         Reflect(settings);
@@ -179,5 +236,3 @@ public sealed class DisplayPanel : UserControl
         catch (Exception ex) { status.Text = "Could not save display preferences: " + ex.Message; }
     }
 }
-
-

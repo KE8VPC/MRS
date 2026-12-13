@@ -216,13 +216,13 @@ public sealed class SpectrumView : FrameworkElement
         if (rf && PlanHeight > 0 && position is { } p && InPlan(p) && (PlanPointAt(p) ?? FrequencyAt(p)) is { } hz)
         {
             if(FilePlans!=null){double tolerance=Span*8/Math.Max(1,ActualWidth-72);ToolTip=string.Join("\n\n",FilePlans.Visible(hz-tolerance,hz+tolerance,settings).Take(20).Select(m=>$"{m.Label} · {m.Plan}\n{m.Detail}"));InvalidateVisual();return;}
-            var lines = (settings.ShowBandPlan ? UsBandPlan.VisibleBands(hz, hz + 1) : []).Select(b => $"{b.Name}: {b.Low/1000000.0:0.######}–{b.High/1000000.0:0.######} MHz\n{b.Source}").ToList();
+            var lines = (settings.ShowBandPlan ? UsBandPlan.VisibleBands(hz, hz + 1) : []).Select(b => $"{b.Name}: {b.Low/1000000.0:F6}–{b.High/1000000.0:F6} MHz\n{b.Source}").ToList();
             var nearest = (settings.ShowBandPlan && settings.ShowChannelMarkers ? UsBandPlan.Channels : []).Where(c => InView(c.Frequency)).OrderBy(c => Math.Abs(c.Frequency-hz)).FirstOrDefault();
             if (nearest != null && Math.Abs(nearest.Frequency-hz)/Span*(ActualWidth-72) <= 8)
-                lines.Add($"{nearest.Name}: {nearest.Frequency/1000000.0:0.######} MHz (center)\n{nearest.Source}");
+                lines.Add($"{nearest.Name}: {nearest.Frequency/1000000.0:F6} MHz (center)\n{nearest.Source}");
             if(settings.ShowArrlPlan)
                 foreach(var entry in ArrlPlan.Visible(hz-Span*8/(ActualWidth-72),hz+Span*8/(ActualWidth-72)).Where(x=>x.IsPoint || (x.Low<=hz && x.High>hz)))
-                    lines.Add($"ARRL {entry.Band}: {entry.Label}\n{(entry.IsPoint ? $"{entry.Low/1000000.0:0.######} MHz (marker)" : $"{entry.Low/1000000.0:0.######}–{entry.High/1000000.0:0.######} MHz")}\n{entry.Note}");
+                    lines.Add($"ARRL {entry.Band}: {entry.Label}\n{(entry.IsPoint ? $"{entry.Low/1000000.0:F6} MHz (marker)" : $"{entry.Low/1000000.0:F6}–{entry.High/1000000.0:F6} MHz")}\n{entry.Note}");
             if(settings.ShowArrlPlan) lines.Add(ArrlPlan.Source);
             if(settings.ShowNifogPlan)
             {
@@ -469,7 +469,7 @@ public sealed class SpectrumView : FrameworkElement
         }
         double occupied=left;
         var ticks=entries.SelectMany(c=>settings.ShowTvPilots
-            ? new[]{(Hz:c.Pilot,Label:$"1.0 pilot {c.Pilot/1e6:0.######}",Pilot:true),(Hz:(double)c.Center,Label:$"Center {c.Center/1e6:0.###}",Pilot:false)}
+            ? new[]{(Hz:c.Pilot,Label:$"1.0 pilot {c.Pilot/1e6:F6}",Pilot:true),(Hz:(double)c.Center,Label:$"Center {c.Center/1e6:0.###}",Pilot:false)}
             : new[]{(Hz:(double)c.Center,Label:$"Center {c.Center/1e6:0.###}",Pilot:false)}).OrderBy(t=>t.Hz);
         foreach(var tick in ticks.Where(t=>InView(t.Hz)))
         {
@@ -613,7 +613,7 @@ public sealed class SpectrumView : FrameworkElement
         {
             double x=left+View.Fraction(adjustedHz)*width;var brush=ColorBrush(settings.Cursor);
             dc.DrawLine(new Pen(brush,2){DashStyle=DashStyles.Dash},new Point(x,top),new Point(x,bottom));
-            var label=Text($"Move {moving.FrequencyHz/1e6:0.######} → {adjustedHz/1e6:0.######} MHz · release saves · Esc cancels",11,brush);
+            var label=Text($"Move {moving.FrequencyHz/1e6:F6} → {adjustedHz/1e6:F6} MHz · release saves · Esc cancels",11,brush);
             dc.DrawText(label,new Point(left+4,top+Math.Max(0,plotHeight-34)));
         }
         double birdieLabelEnd=left;

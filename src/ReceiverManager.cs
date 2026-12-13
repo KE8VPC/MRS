@@ -35,7 +35,7 @@ public partial class MainWindow
  {
   var win=new Window{Owner=this,Title="Receivers · devices and trunk assignments",Width=1020,Height=760,MinWidth=760,MinHeight=580};var root=new DockPanel{Margin=new(12)};win.Content=root;
   var heading=new TextBlock{Text="1. Add/open receivers and start their SDRs.  2. Select a control receiver.  3. Check its voice receivers and Save.",TextWrapping=TextWrapping.Wrap,Foreground=Brushes.Aquamarine,Margin=new(0,0,0,8)};DockPanel.SetDock(heading,Dock.Top);root.Children.Add(heading);
-  var list=new ListBox{DisplayMemberPath="Display",Height=130};DockPanel.SetDock(list,Dock.Top);root.Children.Add(list);
+  var list=new ListBox{DisplayMemberPath="Display",Height=130,Background=new SolidColorBrush(Color.FromRgb(16,23,34)),Foreground=new SolidColorBrush(Color.FromRgb(228,237,248)),BorderBrush=new SolidColorBrush(Color.FromRgb(53,68,91))};DockPanel.SetDock(list,Dock.Top);root.Children.Add(list);
   var actions=new WrapPanel{Margin=new(0,8,0,0)};DockPanel.SetDock(actions,Dock.Bottom);root.Children.Add(actions);
   var form=new StackPanel();root.Children.Add(new ScrollViewer{Content=form,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
   var state=new TextBlock{Foreground=Brushes.LightSteelBlue,TextWrapping=TextWrapping.Wrap,Margin=new(0,8,0,8)};form.Children.Add(state);

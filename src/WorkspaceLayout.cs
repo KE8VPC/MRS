@@ -44,7 +44,7 @@ public partial class MainWindow
         gain.ValueChanged+=(_,_)=>{voiceGainDb=gain.Value;label.Text=$"Voice +{gain.Value:0} dB";};SliderWheel.Enable(gain,1);
         P25Controls.Children.Add(label);P25Controls.Children.Add(gain);
         var help=new Button{Content="?",ToolTip="Search M.R.S. Help (F1)"};
-        help.Click+=(_,_)=>OpenHelp();InitializeHelp();
+        help.Click+=(_,_)=>OpenHelp();InitializeHelp();InitializeClock();
         // Context help is shared with F1.
         if(OtherReceiverButton.Parent is Panel navigation)navigation.Children.Add(help);
         receiver.ChannelChanged+=()=>Dispatcher.BeginInvoke(()=>P25Activity.ResetActivity());

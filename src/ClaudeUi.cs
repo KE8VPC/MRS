@@ -115,11 +115,11 @@ public partial class MainWindow
         AutomationProperties.SetName(squelch, "RF squelch threshold");
         squelch.SetBinding(RangeBase.ValueProperty, new Binding(nameof(Slider.Value)) { Source = RfSquelchSlider, Mode = BindingMode.TwoWay });
         squelch.SetBinding(IsEnabledProperty, new Binding(nameof(IsEnabled)) { Source = RfSquelchSlider });
-        SliderWheel.Enable(squelch, .5);
+        SliderWheel.Enable(squelch, .5, requireFocus: false);
         var volume = new Slider { Width = 90, Minimum = 0, Maximum = 1, IsMoveToPointEnabled = true, VerticalAlignment = VerticalAlignment.Center, ToolTip = "Monitor volume (Audio → Listening)" };
         AutomationProperties.SetName(volume, "Monitor volume");
         volume.SetBinding(RangeBase.ValueProperty, new Binding(nameof(Slider.Value)) { Source = VolumeSlider, Mode = BindingMode.TwoWay });
-        SliderWheel.Enable(volume, .01);
+        SliderWheel.Enable(volume, .01, requireFocus: false);
         foreach (UIElement element in new UIElement[] { squelch, ClaudeCaption("Sql"), volume, ClaudeCaption("Vol") }) { DockPanel.SetDock(element, Dock.Right); bar.Children.Add(element); }
 
         HeaderPanel.Children.Insert(1, host);
@@ -183,6 +183,9 @@ public partial class MainWindow
         statusRecording = Segment("Recording in progress");
         statusRecording.Foreground = ClaudeTheme.Hex("#FF8A8A");
         statusMessage = Segment("Latest receiver message");
+        // Long hints were cut off with no way to read them (UI audit #26): wider limit and the full text on hover.
+        statusMessage.MaxWidth = 900;
+        statusMessage.SetBinding(FrameworkElement.ToolTipProperty, new System.Windows.Data.Binding("Text") { RelativeSource = System.Windows.Data.RelativeSource.Self });
         FooterStatus.Visibility = Visibility.Collapsed;
         Grid.SetColumn(panel, 0);
         FooterGrid.Children.Add(panel);

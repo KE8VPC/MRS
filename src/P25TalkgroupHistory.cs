@@ -6,6 +6,8 @@ internal sealed class TalkgroupRecord
  public string Key{get;set;}="";public string System{get;set;}="";public int Talkgroup{get;set;}public string Label{get;set;}="";public long Count{get;set;}public DateTimeOffset Seen{get;set;}
  public DateTimeOffset? FirstSeen{get;set;}public int? Wacn{get;set;}public int? SystemId{get;set;}public int? Nac{get;set;}public long? ObservedHz{get;set;}public string EvidenceContext{get;set;}="";public string IdentityReview{get;set;}="";
  [JsonIgnore] public string DisplaySystem=>P25TalkgroupHistory.Display(this);
+ // One date style for tables: sortable and explicit about UTC (field: "12/10/2026 10:06 PM +" was cut off).
+ [JsonIgnore] public string SeenText=>Seen==default?"":Seen.ToUniversalTime().ToString("yyyy-MM-dd HH:mm 'UTC'",global::System.Globalization.CultureInfo.InvariantCulture);
 }
 internal sealed class P25TalkgroupHistory
 {
@@ -14,12 +16,35 @@ internal sealed class P25TalkgroupHistory
  internal void Reset(){contexts.Clear();epoch++;}
  internal static string Display(TalkgroupRecord row)
  {
-  if(!row.System.StartsWith("P25:",StringComparison.OrdinalIgnoreCase))return row.System;
+  if(!row.System.StartsWith("P25:",StringComparison.OrdinalIgnoreCase))return DmrDisplay(row.System);
   var m=Regex.Match(row.System,@"^P25:([0-9a-fA-F]*)-([0-9a-fA-F]*)(?::NAC ([0-9a-fA-F]+):(\d+))?$");
   string w=row.Wacn?.ToString("X5")??(m.Success?m.Groups[1].Value:""),s=row.SystemId?.ToString("X3")??(m.Success?m.Groups[2].Value:"");
   if(w.Length>0&&s.Length>0)return $"P25 · {w}-{s}"+(row.IdentityReview.Length>0?" · review labels":"");
   string nac=row.Nac?.ToString("X3")??(m.Success?m.Groups[3].Value:""),frequency=row.ObservedHz is long hz?PlanCsv.MHz(hz):m.Success&&long.TryParse(m.Groups[4].Value,out long legacy)?PlanCsv.MHz(legacy):"";
   return "P25 · "+(w.Length>0?"WACN "+w+" · System unknown":(s.Length>0?"System "+s+" · ":"")+"WACN unknown")+(nac.Length>0?" · NAC "+nac:"")+(frequency.Length>0?" · observed "+frequency+" MHz":"")+" · provisional"+(row.IdentityReview.Length>0?" · review labels":"");
+ }
+ // DMR keys look like "Capacity Plus:provisional:dmr:6:464212500:464212500"; show "Capacity Plus · CC 6 · 464.212500 MHz · provisional".
+ internal static string DmrDisplay(string system)
+ {
+  var parts=system.Split(':');
+  if(parts.Length<2)return system;
+  var shown=new List<string>{parts[0].Trim()};bool provisional=false;
+  for(int i=1;i<parts.Length;i++)
+  {
+   string part=parts[i].Trim();
+   if(part.Equals("provisional",StringComparison.OrdinalIgnoreCase)){provisional=true;continue;}
+   if(part.Equals("dmr",StringComparison.OrdinalIgnoreCase)||part.Length==0)continue;
+   if(long.TryParse(part,out long n))
+   {
+    if(n>=1_000_000){string mhz=(n/1e6).ToString("F6",global::System.Globalization.CultureInfo.InvariantCulture)+" MHz";if(!shown.Contains(mhz))shown.Add(mhz);}
+    else if(n<=15&&!shown.Any(s=>s.StartsWith("CC ")))shown.Add("CC "+n);
+    else shown.Add(part);
+    continue;
+   }
+   shown.Add(part);
+  }
+  if(provisional)shown.Add("provisional");
+  return string.Join(" · ",shown);
  }
  private static bool Conflicts(P25Identity a,P25Identity b)=>a.Wacn.HasValue&&b.Wacn.HasValue&&a.Wacn!=b.Wacn||a.SystemId.HasValue&&b.SystemId.HasValue&&a.SystemId!=b.SystemId||a.RfssId.HasValue&&b.RfssId.HasValue&&a.RfssId!=b.RfssId||a.SiteId.HasValue&&b.SiteId.HasValue&&a.SiteId!=b.SiteId;
  internal bool Observe(IList<TalkgroupRecord> rows,PacketObservation p)

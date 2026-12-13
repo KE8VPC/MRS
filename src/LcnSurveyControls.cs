@@ -54,7 +54,7 @@ public partial class MainWindow
   }catch(Exception ex){surveyReadOnly=true;surveyLoadError="Research file preserved: "+ex.Message;surveyStatus.Text=surveyLoadError;}
   RefreshSurvey();SelectWorkspace(surveyTab!);
  }
- private void ReflectSurvey(){surveyControl.Text=PlanCsv.MHz(lcnSurvey.Data.ControlHz);surveyRequired.SelectedItem=lcnSurvey.Data.Required;surveyDwell.SelectedItem=lcnSurvey.Data.DwellSeconds;surveyMode.SelectedIndex=lcnSurvey.Data.Follow?1:0;surveyTentative.IsChecked=lcnSurvey.Data.TryTentative;surveyAutoSave.IsChecked=lcnSurvey.Data.SaveToLibrary;surveyWaitEnd.IsChecked=lcnSurvey.Data.WaitForEnd;surveyEndLimit.SelectedItem=lcnSurvey.Data.FollowSeconds;surveyCampSeconds.SelectedItem=lcnSurvey.Data.CampSeconds is 20 or 30 or 45 or 60 or 90 or 120?lcnSurvey.Data.CampSeconds:45;}
+ private void ReflectSurvey(){surveyControl.Text=lcnSurvey.Data.ControlHz is long controlHz&&controlHz>0?(controlHz/1e6).ToString("F6",System.Globalization.CultureInfo.InvariantCulture):"";surveyRequired.SelectedItem=lcnSurvey.Data.Required;surveyDwell.SelectedItem=lcnSurvey.Data.DwellSeconds;surveyMode.SelectedIndex=lcnSurvey.Data.Follow?1:0;surveyTentative.IsChecked=lcnSurvey.Data.TryTentative;surveyAutoSave.IsChecked=lcnSurvey.Data.SaveToLibrary;surveyWaitEnd.IsChecked=lcnSurvey.Data.WaitForEnd;surveyEndLimit.SelectedItem=lcnSurvey.Data.FollowSeconds;surveyCampSeconds.SelectedItem=lcnSurvey.Data.CampSeconds is 20 or 30 or 45 or 60 or 90 or 120?lcnSurvey.Data.CampSeconds:45;}
  private void StartLcnSurvey()
  {
   if(surveyCampOwner!=null)throw new IOException("This receiver is camping for LCN discovery on "+surveyCampOwner.fleetProfile.Name+"; stop that discovery first.");

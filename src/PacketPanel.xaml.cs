@@ -62,8 +62,28 @@ public partial class PacketPanel : UserControl
     internal void SetFilter(string value)=>FilterText.Text=value;
     internal void SelectFirst()=>PacketGrid.SelectedIndex=rows.Count>0?0:-1;
     internal void IncludeFailed(bool value)=>ShowInvalid.IsChecked=value;
-    public PacketPanel(){InitializeComponent();detailsTimer.Tick+=(_,_)=>{if(detailsDirty&&IsVisible){detailsDirty=false;double offset=Details.VerticalOffset;ShowDetails(PacketGrid.SelectedItem);Details.ScrollToVerticalOffset(offset);}};Loaded+=(_,_)=>detailsTimer.Start();Unloaded+=(_,_)=>detailsTimer.Stop();CollectionViewSource.GetDefaultView(rows).Filter=Matches;CollectionViewSource.GetDefaultView(summaryRows).Filter=Matches;SetView();}
+    public PacketPanel(){InitializeComponent();Loaded+=(_,_)=>{if(DetailsExpander.IsExpanded!=detailsOpen)DetailsExpander.IsExpanded=detailsOpen;};detailsTimer.Tick+=(_,_)=>{if(detailsDirty&&IsVisible){detailsDirty=false;double offset=Details.VerticalOffset;ShowDetails(PacketGrid.SelectedItem);Details.ScrollToVerticalOffset(offset);}};Loaded+=(_,_)=>detailsTimer.Start();Unloaded+=(_,_)=>detailsTimer.Stop();CollectionViewSource.GetDefaultView(rows).Filter=Matches;CollectionViewSource.GetDefaultView(summaryRows).Filter=Matches;SetView();}
     private void GroupChanged(object sender,RoutedEventArgs e){if(PacketGrid?.ItemsSource!=null)RebuildSummaries();}
+    // Details pane: collapsed by default so the table gets the height; the last choice is shared by every message tab this session.
+    private static bool detailsOpen;
+    private readonly List<(string Title,Action Run)> moreActions=[];
+    internal bool DetailsOpen=>DetailsExpander.IsExpanded;
+    private void DetailsToggled(object sender,RoutedEventArgs e)
+    {
+        if(e.OriginalSource!=DetailsExpander)return;
+        bool open=DetailsExpander.IsExpanded;detailsOpen=open;
+        DetailsRow.Height=open?new GridLength(1,GridUnitType.Star):GridLength.Auto;
+        SplitterRow.Height=new GridLength(open?8:0);
+        DetailsSplitter.Visibility=open?Visibility.Visible:Visibility.Collapsed;
+    }
+    private void OpenMore(object sender,RoutedEventArgs e)
+    {
+        var menu=new ContextMenu();
+        void Add(string header,RoutedEventHandler click){var item=new MenuItem{Header=header};item.Click+=click;menu.Items.Add(item);}
+        Add("Reset message history",Clear);Add("Export JSON…",Export);Add("Inspect selected…",InspectSelected);
+        foreach(var (title,run) in moreActions){var item=new MenuItem{Header=title};item.Click+=(_,_)=>run();menu.Items.Add(item);}
+        menu.PlacementTarget=MoreButton;menu.Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom;menu.IsOpen=true;
+    }
     private void SetView(){PacketGrid.ItemsSource=SummaryView?summaryRows:rows;PacketGrid.Columns[2].Visibility=SummaryView?Visibility.Visible:Visibility.Collapsed;}
     private bool Matches(object item)
     {

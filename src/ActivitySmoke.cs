@@ -55,7 +55,7 @@ public partial class MainWindow
             await WaitFor(()=>Math.Abs((receiver.AppliedChannel?.Frequency??0)-163000000)<1000);
             if(receiver.AppliedFrequency!=fixedCenter||receiver.WorkerId!=worker)throw new InvalidOperationException("Scanner Skip recentered the capture.");
             var scanBody=(System.Windows.Controls.StackPanel)((System.Windows.Controls.ScrollViewer)ActivityControls.Content).Content;
-            var discover=scanBody.Children.OfType<System.Windows.Controls.CheckBox>().Single(c=>c.Content?.ToString()=="Discover only (keep listening frequency)");
+            var discover=scanBody.Children.OfType<System.Windows.Controls.WrapPanel>().SelectMany(w=>w.Children.OfType<System.Windows.Controls.CheckBox>()).Single(c=>c.Content?.ToString()=="Discover only");
             discover.IsChecked=true;
             if(activity.Running)throw new InvalidOperationException("Changing discovery mode must stop scanning before rearming.");
             long heldFrequency=receiver.AppliedChannel!.Frequency;

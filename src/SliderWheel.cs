@@ -5,15 +5,18 @@ namespace MRS;
 
 internal static class SliderWheel
 {
-    internal static void Enable(Slider slider,double step,bool extraFine=true,Action? changed=null)
+    internal static void Enable(Slider slider,double step,bool extraFine=true,Action? changed=null,bool requireFocus=true)
     {
         int remainder=0;
         slider.SmallChange=step;
-        slider.ToolTip="Mouse wheel: fine adjustment"+(extraFine?"; Shift + wheel: 10× finer":"")+". Hover outside the slider to scroll the panel.";
+        // The wheel scrolls the panel until the slider is clicked; then it fine-tunes (field: panels barely scrolled over sliders).
+        string wheel=(requireFocus?"Click, then mouse wheel to fine-tune":"Mouse wheel to fine-tune")+(extraFine?" (Shift: 10× finer)":"");
+        slider.ToolTip=slider.ToolTip is string tip&&tip.Length>0?tip+"\n"+wheel:wheel;
+        slider.AutoToolTipPlacement=System.Windows.Controls.Primitives.AutoToolTipPlacement.TopLeft;slider.AutoToolTipPrecision=2;
         slider.MouseLeave+=(_,_)=>remainder=0;
         slider.PreviewMouseWheel+=(_,e)=>
         {
-            if(!slider.IsEnabled)return;
+            if(!slider.IsEnabled||requireFocus&&!slider.IsKeyboardFocusWithin)return;
             e.Handled=true;
             remainder+=e.Delta;
             int ticks=remainder/120;remainder%=120;

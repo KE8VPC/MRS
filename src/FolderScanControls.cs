@@ -69,7 +69,7 @@ public partial class MainWindow
     private void ShowFolderScan(string state)
     {
         if(!FolderRunning)return;var item=folderChannels[folderIndex];
-        FrequencyManager.ScanControls.Display($"{folderName} · {folderIndex+1}/{folderChannels.Length} · {state}\n{item.Name} · {item.FrequencyHz/1e6:0.######} MHz · {item.Mode} · {new ChannelSettings(item.FrequencyHz,item.Mode,item.BandwidthHz).Width/1000:0.##} kHz",true);
+        FrequencyManager.ScanControls.Display($"{folderName} · {folderIndex+1}/{folderChannels.Length} · {state}\n{item.Name} · {item.FrequencyHz/1e6:F6} MHz · {item.Mode} · {new ChannelSettings(item.FrequencyHz,item.Mode,item.BandwidthHz).Width/1000:0.##} kHz",true);
     }
     private void RefreshFolderScan(double? freshFrame)
     {

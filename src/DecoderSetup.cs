@@ -39,7 +39,7 @@ internal static class DecoderSetup
         if(sampling!=0&&p.Key!="cw")issues.Add("Use quadrature / tuner sampling for this decoder profile.");
         if(capture.SampleRate<p.MinimumRate)issues.Add($"Sample rate {capture.SampleRate/1e6:0.###} MS/s is below {p.MinimumRate/1e6:0.###} MS/s required by {p.Name}.");
         if(backend=="HackRF"&&HackRfGain.Decode(gain).HfFilter&&Math.Abs(target-(double)capture.CenterHz)+p.Span/2>875000)issues.Add($"HF hardware filter (1.75 MHz) blocks {p.Name} coverage; disable it or use the recommended capture settings.");
-        if(Math.Abs(target-(double)capture.CenterHz)+p.Span/2>Math.Min(capture.SampleRate,capture.UsableBandwidthHz)/2)issues.Add($"Target {target/1e6:0.######} MHz does not fit: capture center {capture.CenterHz/1e6:0.######} MHz, usable width {capture.UsableBandwidthHz/1e6:0.###} MHz; decoder needs {p.Span/1e6:0.###} MHz around its target.");
+        if(Math.Abs(target-(double)capture.CenterHz)+p.Span/2>Math.Min(capture.SampleRate,capture.UsableBandwidthHz)/2)issues.Add($"Target {target/1e6:F6} MHz does not fit: capture center {capture.CenterHz/1e6:F6} MHz, usable width {capture.UsableBandwidthHz/1e6:0.###} MHz; decoder needs {p.Span/1e6:0.###} MHz around its target.");
         if(p.Centered&&(capture.CenterHz!=target||channel.Frequency!=target))issues.Add("HD Radio needs capture and listening centers at the station frequency; disable capture offset.");
         bool raw=p.Key is "adsb" or "uat" or "acars" or "vdl2" or "atsc";
         if(!raw&&(channel.Mode!=p.Mode||p.Key!="cw"&&(channel.Width<(p.Key=="paging"?6000:p.Filter*.6)||channel.Width>p.Filter*2)))issues.Add($"Select {p.Mode} with a listening filter near {p.Filter/1000:0.###} kHz for {p.Name}.");

@@ -34,7 +34,7 @@ public partial class MainWindow
             long target=SetupTarget(p);var recommendation=DecoderSetup.Recommend(p,SelectedBackend);
             long? field=SetupField();bool usingDefault=requestedSetupTarget==null&&p.DefaultHz==target&&field is long f0&&f0!=target;
             setupUseReceiver.Visibility=usingDefault?Visibility.Visible:Visibility.Collapsed;
-            string targetLine=target>0?$"Target {target/1e6:0.######} MHz"+(usingDefault?$" (profile default; the receiver box shows {field!.Value/1e6:0.######} MHz)":requestedSetupTarget!=null?" (requested)":"")+"\n":"";
+            string targetLine=target>0?$"Target {target/1e6:F6} MHz"+(usingDefault?$" (profile default; the receiver box shows {field!.Value/1e6:F6} MHz)":requestedSetupTarget!=null?" (requested)":"")+"\n":"";
             bool applied=rfMode&&receiver.AppliedFrequency>0;
             int rate=applied?receiver.AppliedRate:SelectedSampleRate,gain=applied?receiver.AppliedGain:SelectedGain;
             var channel=applied?receiver.AppliedChannel!:SelectedChannel(target);

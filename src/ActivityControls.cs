@@ -55,7 +55,7 @@ public partial class MainWindow
             activity.Start(bounds.Low,bounds.High);
             Spectrum.InteractionLocked=true;
             RefreshNavigation();
-            activityMessage=$"Locked {bounds.Low/1e6:0.######}–{bounds.High/1e6:0.######} MHz";
+            activityMessage=$"Locked {bounds.Low/1e6:F6}–{bounds.High/1e6:F6} MHz";
             Log("Activity scanner started. "+activityMessage+"; listening mode "+receiver.AppliedChannel!.Mode+". Capture stays fixed.");
         }
         catch(Exception ex){activityMessage=ex.Message;}
@@ -123,7 +123,7 @@ public partial class MainWindow
         if(activityCapture!=null&&(!live||DisplaySettings.Clock-activity.LastFrame>2))ResetActivity("Scanner stopped: RF data interrupted. Restart after reception recovers.");
         string state=!live?"Live SDR required. Replay/audio scanning is unavailable.":!activity.Ready||activityCapture==null?"Calibrating noise floor (about 1.2 seconds)…":activity.Running?
             (ActivityControls.Options.DiscoveryOnly?"Discovering only":activity.Held?"HOLD":activity.Current!=null?"Monitoring":"Searching")+" · "+activityMessage:activityMessage;
-        string detail=activity.Ready&&activityCapture!=null?$"Estimated channel floor {activity.ChannelFloorDb:0.0} dB rel.\nRF trigger {activity.ChannelThresholdDb:0.0} dB rel. · {(ActivityControls.Options.AutoSquelch?"automatic":"manual")}\n{(receiver.AppliedChannel is {} listening?$"Listening {listening.Frequency/1e6:0.######} MHz · ":"")}{activity.Candidates.Count} candidates · {activity.IgnoredCount} ignored\nLines show equivalent FFT-bin levels at the listening channel; the RF gate uses integrated channel power.":"";
+        string detail=activity.Ready&&activityCapture!=null?$"Estimated channel floor {activity.ChannelFloorDb:0.0} dB rel.\nRF trigger {activity.ChannelThresholdDb:0.0} dB rel. · {(ActivityControls.Options.AutoSquelch?"automatic":"manual")}\n{(receiver.AppliedChannel is {} listening?$"Listening {listening.Frequency/1e6:F6} MHz · ":"")}{activity.Candidates.Count} candidates · {activity.IgnoredCount} ignored\nLines show equivalent FFT-bin levels at the listening channel; the RF gate uses integrated channel power.":"";
         ReceiverAutoStatus.Text=!live?"Auto squelch: live SDR required.":activityCapture==null||!activity.Ready?"Measuring noise floor…":$"Floor {activity.ChannelFloorDb:0.0} dB · threshold {activity.ChannelThresholdDb:0.0} dB · {(activityOptions.AutoSquelch?"automatic":"manual")}{(RfSquelchEnabled.IsChecked==true?"":" · muting bypassed")}";
         ActivityControls.Display(live,activity.Running,activity.Held,activity.Current!=null,state,detail+(activitySaveError.Length>0?"\n"+activitySaveError:""));
     }

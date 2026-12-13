@@ -1,4 +1,4 @@
-# Current 0.39 following scope
+# Trunk following scope
 
 P25 Phase I C4FM, Capacity Plus, Connect Plus and standard Tier III mapped group grants are supported experimentally. Read Receiver fleet and Site channel saving Help for dedicated receivers/imports. Con+/Tier III profiles can specify expected network/site; decoding must match before using that imported map. Carrier ranges: Cap+ 1-8, Con+ 1-15, Tier III 1-4094. Private/data/absolute-MBC and Phase II/CQPSK are unsupported.
 
