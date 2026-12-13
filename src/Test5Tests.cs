@@ -47,6 +47,20 @@ internal static class Test5Tests
    check(c3.DesiredHz==tv3&&!c3.Data.Evidence.Any(e=>e.Lcn==55)&&c3.Data.Suggested.Count==0&&c3.Events.Any(e=>e.Contains("your suggestion")),"A user suggestion steers the next test only; a carrier already up before the grant and the suggestion itself add no evidence");
   }
   {
+   // Test order: claimed frequencies skipped, silent ones pushed back, channel-plan prediction steers.
+   const long a=451000000,b=451100000,cc3=451200000;CarrierState[] none=[];
+   var m=new LcnSurvey();m.Configure("DMR:DMR Tier III:Network 5:Site 1",tsc,[tsc,a,b,cc3]);m.Data.Required=1;m.Start(now);m.Applied(tsc,now);m.Carriers=()=>none;m.Observe(R(Short(2,5,1,0),tsc,now));for(int i=0;i<LcnSurvey.RasFailures;i++)m.Observe(R(Csbk(false) with{ColorCode=0},tsc,now.AddMilliseconds(30*i)));
+   m.Data.Observed.AddRange([10,20]);m.Data.Evidence.Add(new(10,a,1,1,null,0,"carrier:x1",now,"Match"));m.Data.Evidence.Add(new(20,cc3,1,1,null,0,"carrier:x2",now,"Match"));
+   check(m.PredictHz(15)==451100000&&m.PredictHz(30)==451400000,"Two passed Tier III channels on one linear plan predict another channel's frequency");
+   var t4=now.AddSeconds(5);DmrObservation G2(int lcn,int tg)=>Grant(lcn,tg) with{ColorCode=0};
+   m.Observe(R(G2(15,900),tsc,t4));m.Observe(R(G2(15,900),tsc,t4.AddSeconds(0.3)));m.Tick(t4.AddSeconds(2));
+   check(m.DesiredHz==b&&m.Events.Any(e=>e.Contains("channel-plan prediction")),"A channel-plan prediction picks the next test (steering only)");
+   var n=new LcnSurvey();n.Configure("DMR:DMR Tier III:Network 5:Site 1",tsc,[tsc,a,b,cc3]);n.Data.Observed.AddRange([10,40]);n.Data.Evidence.Add(new(10,a,1,1,null,0,"carrier:y",now,"Match"));n.Data.Required=1;n.Data.Silent["40:451100000"]=3;
+   n.Start(now);n.Applied(tsc,now);n.Carriers=()=>none;n.Observe(R(Short(2,5,1,0),tsc,now));for(int i=0;i<LcnSurvey.RasFailures;i++)n.Observe(R(Csbk(false) with{ColorCode=0},tsc,now.AddMilliseconds(30*i)));
+   n.Observe(R(G2(40,901),tsc,t4));n.Observe(R(G2(40,901),tsc,t4.AddSeconds(0.3)));n.Tick(t4.AddSeconds(2));
+   check(n.DesiredHz==cc3,"A frequency passed for another LCN is skipped, and one silent three times goes to the back");
+  }
+  {
    var meter=new CarrierMeter();meter.SetCandidates([451700000]);var rng=new Random(1);var tm=now;
    byte[] Block(bool tone){var b=new byte[32768];double ph=0;for(int i=0;i<b.Length/2;i++){double x=rng.NextDouble()*6-3,y=rng.NextDouble()*6-3;if(tone){ph+=2*Math.PI*100000/2400000.0;x+=40*Math.Cos(ph);y+=40*Math.Sin(ph);}b[2*i]=(byte)Math.Clamp(127.5+x,0,255);b[2*i+1]=(byte)Math.Clamp(127.5+y,0,255);}return b;}
    for(int i=0;i<20;i++)meter.Feed(Block(false),false,451600000,2400000,tm.AddMilliseconds(14*i));bool idle=!meter.Snapshot()[0].Keyed;

@@ -22,6 +22,8 @@ internal sealed class SurveyDocument
  public Dictionary<string,long> Rejected{get;set;}=[];
  // User suggestions (Dec 12): LCN -> frequency to test first on its next assignment. Never evidence by itself.
  public Dictionary<int,long> Suggested{get;set;}=[];
+ // Test order (Dec 12): tests and silent (inconclusive) tests per "lcn:hz", used to choose the next candidate.
+ public Dictionary<string,int> Tries{get;set;}=[];public Dictionary<string,int> Silent{get;set;}=[];
  // Set when control CSBKs fail CRC while the Tier III Short LC decodes (Motorola RAS). Grants cannot be read; this is never worked around.
  public string Access{get;set;}="";
 }
@@ -75,8 +77,8 @@ internal sealed class LcnSurvey
  internal void Tick(DateTimeOffset now)
  {
   if(!Running)return;if(AppliedHz==0){if(now>=deadline)Stop("Tune acknowledgement timed out; progress retained");return;}
-  EvaluateCarrier(now);
-  if(IsProbe&&now>=deadline){Log(now,confirmedThisProbe?"Probe finished; returning to control":"Inconclusive — no matching full LC; returning to control");pending=null;Request(Data.ControlHz,"Returning",now);}
+  if(Phase=="Control")NoteKeyUps();EvaluateCarrier(now);
+  if(IsProbe&&now>=deadline){if(!confirmedThisProbe&&pending is {} silentGrant&&AppliedHz>0){string k=$"{silentGrant.Lcn}:{AppliedHz}";Data.Silent[k]=Data.Silent.GetValueOrDefault(k)+1;Dirty=true;}Log(now,confirmedThisProbe?"Probe finished; returning to control":"Inconclusive — no matching full LC; returning to control");pending=null;Request(Data.ControlHz,"Returning",now);}
   else if(Phase=="Reacquiring"&&now>=deadline||Phase=="Control"&&(now-lastControl).TotalSeconds>12){var list=new[]{Data.ControlHz}.Concat(Data.Frequencies).Distinct().ToArray();long next=list[(++recoveryIndex)%list.Length];Request(next,"Searching control/rest",now);Log(now,"Searching control/rest · "+PlanCsv.MHz(next));}
  }
  private bool Compatible(DmrObservation f)
@@ -159,6 +161,19 @@ internal sealed class LcnSurvey
   Data.Evidence.Add(new(g.Lcn,hz,g.Slot,g.Group,g.Radio,g.ColorCode,call,now,"Match"));Dirty=true;
   Log(now,$"LCN {g.Lcn}: carrier keyed on {PlanCsv.MHz(hz)} MHz {delay:+0.0;-0.0} s from the grant (TG {g.Group}) · "+Rows().First(r=>r.Lcn==g.Lcn&&r.Hz==hz).Status);
  }
+ internal const int SilentLimit=3;
+ // Carrier activity seen while on control (key-ups per frequency), used only to order tests.
+ private readonly Dictionary<long,int> recentKeyUps=[];private readonly Dictionary<long,DateTimeOffset> keyUpSeen=[];
+ private void NoteKeyUps(){foreach(var c in Carriers?.Invoke()??[])if(c.InSpan&&c.Keyed&&(!keyUpSeen.TryGetValue(c.Hz,out var s)||s!=c.Since)){keyUpSeen[c.Hz]=c.Since;recentKeyUps[c.Hz]=recentKeyUps.GetValueOrDefault(c.Hz)+1;}}
+ // Tier III channel numbers usually follow the site's plan (base + number x step). With two or more passed channels that
+ // agree on one linear plan, predict the frequency for another LCN. A prediction only steers a test; it is never evidence.
+ internal long? PredictHz(int lcn)
+ {
+  if(Data.Protocol!="DMR Tier III"&&!rasHints)return null;
+  var pts=Rows().Where(r=>r.Status=="Passed"&&r.Hz>0).GroupBy(r=>r.Lcn).Where(g=>g.Count()==1).Select(g=>(Lcn:(double)g.Key,Hz:(double)g.First().Hz)).OrderBy(p=>p.Lcn).ToArray();
+  if(pts.Length<2||pts[^1].Lcn==pts[0].Lcn)return null;double step=(pts[^1].Hz-pts[0].Hz)/(pts[^1].Lcn-pts[0].Lcn);if(step<=0||step>100000)return null;double baseHz=pts[0].Hz-pts[0].Lcn*step;
+  if(pts.Any(p=>Math.Abs(baseHz+p.Lcn*step-p.Hz)>500))return null;return (long)Math.Round(baseHz+lcn*step);
+ }
  internal void Suggest(int lcn,long hz,DateTimeOffset now){if(!Data.Frequencies.Contains(hz))throw new IOException("Pick one of this site's candidate frequencies.");if(!Data.Observed.Contains(lcn))Data.Observed.Add(lcn);Data.Suggested[lcn]=hz;Dirty=true;Log(now,$"Suggestion: test LCN {lcn} on {PlanCsv.MHz(hz)} MHz first at its next assignment (a suggestion is never evidence)");}
  // Strong CSBKs (slot type clean) that all fail CRC while the Tier III Short LC decodes: Motorola RAS.
  private bool CheckRas(DmrObservation f,DateTimeOffset now)
@@ -204,16 +219,24 @@ internal sealed class LcnSurvey
  }
  private void BeginProbe(SurveyGrant grant,DateTimeOffset now,long prefer=0,string why="")
  {
-  var available=Data.Frequencies.Where(h=>h!=Data.ControlHz&&!Data.Rejected.ContainsKey($"{grant.Lcn}:{h}")).ToArray();if(available.Length==0)return;var rows=Rows().Where(c=>c.Lcn==grant.Lcn&&c.Hz>0&&Data.Frequencies.Contains(c.Hz)&&!c.Status.StartsWith("Rejected")).OrderByDescending(c=>c.Calls).ToArray();
+  // A frequency that has passed for another LCN belongs to that LCN at this site, so it is not tested for others.
+  var claimed=Rows().Where(r=>r.Status=="Passed"&&r.Lcn!=grant.Lcn&&r.Hz>0).Select(r=>r.Hz).ToHashSet();
+  var available=Data.Frequencies.Where(h=>h!=Data.ControlHz&&!claimed.Contains(h)&&!Data.Rejected.ContainsKey($"{grant.Lcn}:{h}")).ToArray();if(available.Length==0)return;var rows=Rows().Where(c=>c.Lcn==grant.Lcn&&c.Hz>0&&Data.Frequencies.Contains(c.Hz)&&!c.Status.StartsWith("Rejected")).OrderByDescending(c=>c.Calls).ToArray();
   bool conflict=rows.Any(c=>c.Status.StartsWith("Conflict"));if(conflict){Log(now,$"LCN {grant.Lcn}: conflicting evidence; review required");return;}
   long hz=rows.FirstOrDefault(c=>c.Status=="Passed")?.Hz??0;
   if(hz==0&&prefer>0&&available.Contains(prefer))hz=prefer;
   if(hz==0&&Data.Suggested.TryGetValue(grant.Lcn,out long suggested)){Data.Suggested.Remove(grant.Lcn);Dirty=true;if(available.Contains(suggested)){hz=suggested;why="your suggestion";}}
-  if(hz==0){int index=Data.NextCandidate.GetValueOrDefault(grant.Lcn);hz=available[index%available.Length];Data.NextCandidate[grant.Lcn]=(index+1)%available.Length;Dirty=true;
+  if(hz==0&&PredictHz(grant.Lcn) is long predicted&&available.FirstOrDefault(h=>Math.Abs(h-predicted)<=2500) is long near&&near>0&&Data.Silent.GetValueOrDefault($"{grant.Lcn}:{near}")<2){hz=near;why=$"channel-plan prediction {PlanCsv.MHz(predicted)}";}
+  if(hz==0){
+   // Least-tested first (round robin when counts are equal); recently active carriers first among equals;
+   // a frequency silent 3+ times for this LCN goes to the back.
+   hz=available.OrderBy(h=>Data.Silent.GetValueOrDefault($"{grant.Lcn}:{h}")>=SilentLimit?1:0).ThenBy(h=>Data.Tries.GetValueOrDefault($"{grant.Lcn}:{h}")).ThenBy(h=>recentKeyUps.GetValueOrDefault(h)>0?0:1).ThenBy(h=>Array.IndexOf(Data.Frequencies,h)).First();
+   if(Data.Silent.GetValueOrDefault($"{grant.Lcn}:{hz}")>=SilentLimit)why="all candidates tested; retrying the least silent";
    // Explore all candidates once per call; a known tentative match is revisited on later calls.
    var tentative=rows.FirstOrDefault(c=>c.Calls>0&&!Data.Evidence.Any(e=>e.Call==grant.Call&&e.Lcn==grant.Lcn&&e.Hz==c.Hz&&e.Result=="Match"));if(tentative!=null)hz=tentative.Hz;
   }
   if(Data.Evidence.Any(e=>e.Call==grant.Call&&e.Lcn==grant.Lcn&&e.Hz==hz&&e.Result=="Match"))return;
+  string tk=$"{grant.Lcn}:{hz}";Data.Tries[tk]=Data.Tries.GetValueOrDefault(tk)+1;Dirty=true;
   pending=grant;Request(hz,"Tuning probe",now);Log(now,$"Testing LCN {grant.Lcn} / slot {grant.Slot} / TG {grant.Group} at {PlanCsv.MHz(hz)}"+(why.Length>0?$" ({why})":""));
  }
  private void ObserveVoice(DmrObservation f,DateTimeOffset now)
