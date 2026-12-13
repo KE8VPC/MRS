@@ -37,7 +37,7 @@ internal sealed class LcnSurvey
  private SurveyGrant? pending;private CapStatusDecoder cap=new();private DateTimeOffset deadline,lastControl;private int recoveryIndex;private bool confirmedThisProbe;
  // RAS detection counters for the current tuning (reset on every tune request).
  private int rasFailed,rasValid,rasShortLc,rasAloha;internal const int RasFailures=20;
- internal const string RasMessage="RAS-protected site: clean Tier III control CSBKs all fail CRC (site ID or steady ALOHA seen). Grants are read as unverified hints (repeated twice, clean FEC); a carrier passes only on validated voice heard on it. The RAS key is not used or recovered.";
+ internal const string RasMessage="RAS-protected site: clean Tier III control CSBKs all fail CRC (site ID or steady ALOHA seen). Grants are read as unverified hints (repeated twice, clean FEC); a carrier passes on validated voice heard on it or on separate calls matched by its carrier key-up. The RAS key is not used or recovered.";
  // RAS hint mode (user decision Dec 12, 2026): lasts for the whole run; reset on Start.
  private bool rasHints;
  // Carrier key-up matching (Dec 12, user: "verify by automation"). The UI supplies the meter snapshot.
