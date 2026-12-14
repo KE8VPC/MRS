@@ -25,7 +25,17 @@ internal static class TrunkAudioTests
   check(packets.Length==2&&packets.Sum(p=>p.Pcm.Length)==18*160*6*4,"Dedicated trunk I/Q path recovers the independent 18-frame clear P25 voice fixture");
   check(packets.All(p=>p.Hz==Call.Hz&&p.Protocol=="P25"&&p.Key.Contains(":123:")),"Decoded trunk audio retains the assigned TG and voice frequency");
   check(packets.SelectMany(p=>p.Pcm).Any(b=>b!=0)&&radio.AudioFrames==18*160*6,"Followed clear voice contains synthesized PCM and updates decoded sample counts");
-  await Feed(radio,Terminator());lock(radio.Sync)check(radio.Model.Active==null&&radio.Model.Events.Any(e=>e.Kind=="Call end"&&e.Detail=="P25 terminator"&&e.Talkgroup==123),"A generated P25 terminator ends the actual followed I/Q call with its TG retained");
+  lock(radio.Sync)radio.Model.HangSeconds=15;
+  await Feed(radio,Terminator());lock(radio.Sync)check(radio.Model.Active is{Talkgroup:123}&&radio.Model.Events.Count(e=>e.Kind=="Transmission end"&&e.Talkgroup==123&&e.Detail.StartsWith("P25 terminator"))==1&&!radio.Model.Events.Any(e=>e.Kind=="Call end"),"A P25 terminator on a leased voice receiver ends the transmission once and keeps the assignment");
+  await Feed(radio,ClearSymbols);packets=radio.DrainAudio();check(packets.Sum(p=>p.Pcm.Length)==18*160*6*4,"The next push-to-talk on the same assignment decodes with fresh per-transmission voice state");
+  lock(radio.Sync){radio.Model.Tick(DateTimeOffset.UtcNow.AddSeconds(radio.Model.HangSeconds+1));check(radio.Model.Active==null&&radio.Model.Events.Any(e=>e.Kind=="Call end"&&e.Detail=="Hang/maximum timer"&&e.Talkgroup==123),"Without control grants or decoded voice the held assignment ends on the hang timer");}
+  using(var single=new TrunkRadio())
+  {
+   single.Start(new("single","Synthetic control","P25",851012500,[]));var grant=Update039Tests.Grant(851012500,Call.Hz,123);grant=grant with{P25Identity=grant.P25Identity! with{Nac=0x293}};
+   lock(single.Sync){single.Model.HangSeconds=30;single.Model.ObserveP25(grant,DateTimeOffset.UtcNow);}
+   await Feed(single,ClearSymbols);await Feed(single,Terminator());
+   lock(single.Sync)check(single.Model.Active==null&&single.Model.Events.Any(e=>e.Kind=="Call end"&&e.Detail=="P25 terminator"&&e.Talkgroup==123)&&!single.Model.Events.Any(e=>e.Kind=="Transmission end"),"Single-receiver following still ends the call on a terminator and returns to the control channel");
+  }
   radio.StartExternal(Call with{Talkgroup=124},"Synthetic control");await Feed(radio,ClearSymbols);check(radio.DrainAudio().Length==0&&radio.AudioFrames==0,"Wrong talkgroup I/Q remains muted without stale audio from the previous call");
   radio.StartExternal(Call with{Nac=0x294},"Synthetic control");await Feed(radio,ClearSymbols);check(radio.DrainAudio().Length==0&&radio.AudioFrames==0&&radio.VoiceStatus.Contains("NAC mismatch"),"Wrong NAC I/Q cannot produce followed audio");
   radio.StartExternal(Call,"Synthetic control");await Feed(radio,VoiceFixtures.EncryptedHdu.Concat(VoiceFixtures.Ldu1).Concat(VoiceFixtures.EncryptedLdu2).ToArray());check(radio.DrainAudio().Length==0&&radio.AudioFrames==0,"Encrypted P25 fixture remains muted through the complete trunk I/Q worker");

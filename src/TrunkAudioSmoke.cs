@@ -32,7 +32,9 @@ public partial class MainWindow
     passed++;
    }
    await Case("matching clear voice",TrunkAudioTests.ClearSymbols,123,0x293,true);
-   await TrunkAudioTests.Feed(voice.trunkRadio,TrunkAudioTests.Terminator());voice.TickTrunk();voice.TickFleet();if(voice.fleetOwner!=null||!trunkDiscoveries.Any(e=>e.Kind=="Call end"&&e.Detail=="P25 terminator"&&e.Talkgroup==123))throw new IOException("Actual voice terminator did not release and log the receiver");
+   await TrunkAudioTests.Feed(voice.trunkRadio,TrunkAudioTests.Terminator());voice.TickTrunk();voice.TickFleet();if(voice.fleetOwner!=this||!trunkDiscoveries.Concat(voice.trunkDiscoveries).Any(e=>e.Kind=="Transmission end"&&e.Talkgroup==123))throw new IOException("A per-PTT terminator must end the transmission but keep the voice receiver assigned");
+   long framesBefore=voice.trunkRadio.AudioFrames;await TrunkAudioTests.Feed(voice.trunkRadio,TrunkAudioTests.ClearSymbols);voice.TickTrunk();voice.TickTrunk();if(voice.fleetOwner!=this||voice.trunkRadio.AudioFrames<=framesBefore)throw new IOException("The next push-to-talk on the held assignment did not decode");
+   lock(voice.trunkRadio.Sync)voice.trunkRadio.Model.Tick(DateTimeOffset.UtcNow.AddSeconds(voice.trunkRadio.Model.HangSeconds+1));voice.TickTrunk();voice.TickFleet();if(voice.fleetOwner!=null||!trunkDiscoveries.Concat(voice.trunkDiscoveries).Any(e=>e.Kind=="Call end"&&e.Detail=="Hang/maximum timer"&&e.Talkgroup==123))throw new IOException("A held assignment did not release and log on the hang timer");
    TickFleet();if(voice.fleetOwner!=null)throw new IOException("An ended call was dispatched again from a cached grant without new control evidence");
    await Case("wrong group",TrunkAudioTests.ClearSymbols,124,0x293,false);
    await Case("wrong NAC",TrunkAudioTests.ClearSymbols,123,0x294,false);
