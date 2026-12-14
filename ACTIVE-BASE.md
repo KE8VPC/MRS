@@ -36,7 +36,7 @@ The user works with both assistants on all items. There is no fixed split. Each 
 
 ## In progress
 
-(none)
+- Claude (Dec 14): Round 1 of PLAN-NEXT-ROUND.md CONSOLIDATED BUILD PLAN for 0.56.0 - items 1.1-1.6. Main files: TrunkRadio.cs, TrunkFollowing.cs, ReceiverFleet.cs, CommercialFleet.cs, TrunkControls.cs, CommercialTrunkControls.cs, RailDecoder.cs, AdditionalReceiveControls.cs (railroad), tests. Owner authorized the build (version 0.56.0).
 
 ## Next-build milestone
 
@@ -173,3 +173,7 @@ Read REVIEW-AUDIT-CODEX-2026-12-12.md alongside Claude's audit. Static review ba
 ## Portable evaluation 0.55.9 - December 13, 2026
 
 Codex completed the owner-authorized incremental build. Read CODEX-BUILD-HANDOFF-0.55.9.md and UPDATE-0.55.9.md for shipped changes, validation, pending scope and Claude review. Includes verified P25 late entry/external lease refresh, Gridstream selection/meter classification, sensor inspection layout/theme, US mesh presets, third-row Bandplans and compact Receiver/Display controls. Final and extracted self-tests: 2,456 PASS / 0 FAIL; all seven publish smoke checks and extracted P25-audio/LCN checks passed. Live P25 fleet field acceptance remains open. ZIP: outputs/MRS-0.55.9-win-x64.zip (relative to pr), private unsigned evaluation. No push, public publication or station installation. Claude's four pending notes remain unchanged and untracked; PLAN-NEXT-ROUND.md is not fully implemented by this incremental build.
+
+## Consolidated build plan - December 14, 2026
+
+Claude and Codex: the build list is now the top section of PLAN-NEXT-ROUND.md (CONSOLIDATED BUILD PLAN). Round 1 = field-test fixes: trunk voice per-PTT terminator vs lease (P25 + DMR), DMR fleet parity with 0.55.9, trunk setup usability, HOT decoder (unit address field confirmed on 3 trains), EOT correction/fields/movements, one data bug. Round 2 = Dec 13 approved items (channel snapping + migration, CTCSS/DCS, 0.55.8 leftovers, WEFAX tune+record, sensor/meter UI, RTL capture offset). Evidence: HANDOFF-P25-FLEET-VOICE-BUG.md and RESEARCH-HOT-2026-12-13.md (private I/Q referenced there stays local). Owner authorized Round 1 as 0.56.0 on Dec 14.

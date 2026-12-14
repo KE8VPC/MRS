@@ -1,0 +1,294 @@
+# CONSOLIDATED BUILD PLAN (Claude, Dec 14 2026 ~14:10Z) — read this first
+
+Claude and Codex: this section replaces the scattered notes below as the build list. Everything under "Detailed notes (history)" is reference only. Base: 0.55.9 (b9f3d16). Nothing below is implemented. Building waits for the owner's explicit go (owner said Dec 14 09:04 ET: consolidate, then plan on building Round 1 next). Rules unchanged: claim in ACTIVE-BASE "In progress", one item per commit, CRLF, no push/publish, keep private I/Q/MP3/GPX/library data out of commits and packages, main nav tabs never move, short version names (next = 0.56.0 or 0.55.10 — owner to pick), build notes in "Build Notes".
+
+## Already done in 0.55.9 — do NOT redo
+P25 late-entry LDU2 authorization + external lease grant refresh + atomic StartExternal + "ready: N" (P25 only) + tune-ms logging (P25 only); Gridstream 271/272/273 in the meter profile; MeshCore USA / LongFast slot 20 / MediumFast slot 45 presets; third-row Bandplans tab; sensor raw/diagnostic dark theme + larger table; Receiver panel R1/R3/R4/R5/R7 + audio-sql caption; Display focused-wheel numbers, auto spectrum/waterfall row, tab-only tooltip, bandplan list moved. (Verify R2 "reconnect checkbox compact" and D1 "Reference · prefix" against UPDATE-0.55.9.md; if not done they join Round 2.)
+
+## ROUND 1 — field-test fixes (trunk voice + railroad). Proposed order = commit order.
+
+### 1.1 Trunk voice: a per-PTT terminator ends the TRANSMISSION, not the LEASE (P25 + DMR)  [highest value]
+Evidence: HANDOFF-P25-FLEET-VOICE-BUG.md (sections "REPLAY FIXTURE" and "DMR FLEET CROSS-CHECK"). On 0.55.9 the voice receiver decodes (P25 TG 7525/5521, DMR CC6 TG 3 x5), but every unkey sends repeated TDUs / DMR terminators; the voice receiver ends the call on the first one, the control (grant still active through hang) re-dispatches, the receiver catches the repeated terminators and drops again in 0.1-0.4 s, looping until the next PTT. Clear calls are missed or clipped (P25 5505 LACP, 54757, 51506 are clear; 7521/7524 encrypted must stay muted).
+Code: TrunkRadio.cs:42 `if(VoiceStatus=="Call ended")Model.End(now,"P25 terminator")`; DMR terminator path set up at TrunkRadio.cs:39 ("DMR terminator for selected TG/slot/color code"); fleet release gates ReceiverFleet.cs TickFleet (`ended = !trunkRadio.Running || Model.Active==null`) and CommercialFleet.cs (~L28, same gate).
+Change (ExternalVoice / Trunk voice role only; single-receiver following keeps today's behaviour unless the owner asks):
+- Terminator -> log "Transmission end", reset the per-transmission decoder state (fresh P25Voice / DMR voice gate for the next PTT) but keep Model.Active and the lease.
+- Lease ends on: control no longer lists the grant for longer than Hang s (Seen fed by RefreshExternal), or Max s, or (owner's dwell proposal) the voice receiver's own RF gate below squelch for a short hang window. Guard against holding on co-channel noise: RF-level hold only counts while a valid sync/voice frame was seen in the last N seconds.
+- After a lease ends, do not re-dispatch the same CallKey to the same receiver unless the control shows a newer grant (newer First/Seen).
+Acceptance: (a) offline replay of B's capture C:\Users\wapak\OneDrive\Desktop\mrs\iq\MRS-IQ-B-20261213-235215-p25-fleet-stale-terminator.mrsiq (PRIVATE, local only) -> one continuous lease per conversation, no sub-second Assignment/Tuned/Released churn, decoded audio on each clear PTT; (b) unit tests with synthetic PTT/TDU/PTT sequences for P25 and DMR; (c) live on Site 22 (control 774.30625) with 54757/5505/51506 and on CC6 Cap+ (451.9875) TG 3; encrypted 7521/7524 still muted.
+
+### 1.2 DMR fleet parity with the 0.55.9 P25 fixes
+Port to CommercialFleet.cs / DMR path: RefreshExternal grant refresh (hang fed by control evidence), "Voice receivers assigned: N | ready: N" counter, tune time in ms on "Tuned" rows.
+
+### 1.3 Trunk setup usability (P25 + DMR)
+- Start following silently stays "Stopped" when the control frequency is outside the current capture and "Allow hardware retunes outside capture" is off. Retune to the control on start, or show the reason in the shared status (note-1 path). Never fail silently.
+- "Voice pool paused" is per voice receiver. Resume voice pool on the CONTROL window must resume all paused voice receivers in its group, and the control status must name which receiver is paused and why ("Receiver B paused: voice receiver stopped or changed").
+- A window in Trunk voice role: disable (or warn on) its own P25 voice / DMR digital voice toggles — enabling them knocks it out of the pool.
+- Warn when an assigned voice receiver's volume is at minimum or its audio output is muted.
+
+### 1.4 HOT decoder (new frame definition)
+Evidence and layout: RESEARCH-HOT-2026-12-13.md, "OVERNIGHT RESULTS" + "CORRECTION". HOT = 452.9375 MHz, EOT = 457.9375 MHz. Same 1200-baud FFSK physical layer and tone decision as EOT.
+- Frame: ~450-bit 0101 preamble, 24-bit sync 100011110001000100101001, 64-bit message sent 3x; majority-vote the 3 copies.
+- Fields: bits 0-4 header (11000 in all seen), bits 5-21 ADDRESSED EOT UNIT ID (17 bits, LSB first; confirmed on 3 trains), bits 22-30 command (101010101 usually; 101010100 seen once), bits 31-63 unknown (probably a check; not EOT BCH(63,45)).
+- Validation until the check is solved: >=2 of 3 copies agree on >=60/64 bits; label "unverified check".
+- Display: "HOT -> EOT unit N", raw header/command bits. Group rail activity by EOT unit (= train). A HOT whose unit never answers while another HOT in the same pass is answered = "HOT addressing absent EOT N", not a separate train (owner: one train can have 2-3 HOT-equipped locomotives and one EOT).
+- Tests: embed the six message bit strings from the research file as fixtures (bit-level; no private I/Q in the repo).
+
+### 1.5 EOT improvements
+- BCH(63,45) error correction (syndrome decoding, expect up to ~2 bits); mark "corrected (n bits)"; uncorrectable only under Show unvalidated. Fixtures: the failed-frame raw hex values in RESEARCH-HOT (units 64197, 4642, 54564 — known true frames from neighbouring repeats), including two real tail-end reports MRS drops today.
+- Verify the battery field: decoded 0% on all three units (RailFrame.Summary uses Field(31,7)); check against PyEOT/traintap field tables (ideas only, no code copy) and SoftEOT's Main Batt as a small status value.
+- Full field set (ID, PSI, motion, marker, main batt, marker batt, cmd, chain, msg type, discr hex, valve, conf).
+- "Movements" train log (one row per EOT unit per pass: ID, min/max PSI, motion, frames, duration, first/last heard; paired HOT units), counters (EOT/HOT/DPU frames, valid/invalid/corrected), tighter channel filter so 457.925 / 457.950 neighbours don't leak into 457.9375.
+
+### 1.6 Small data bug
+trunk-following-dmr.json: an unnamed Connect Plus profile (ControlHz 451.6) carries Labels {"5505":"lacp"} — a P25 TG label saved onto a DMR profile. Store TG labels per system/protocol; repair on load.
+
+Round 1 acceptance: full self-test + trunk-audio/fleet/DMR-follow/UI smokes; replay checks above; then an owner live test (Claude can drive it remotely) before calling field defects fixed.
+
+## ROUND 2 — approved Dec 13, still pending
+2.1 Channel-grid snapping + one-time migration of the library AND lcn-discovery files together, with backup (details below, "Channel-grid frequency snapping").
+2.2 CTCSS/DCS memory: last tone/code held until cleared or changed; per-frequency history (first/last heard, count); session log; remote /status.
+2.3 0.55.8 leftovers: DMR talkgroup site merge (#33), IDs columns (#50), FT8 top strip (#59), TG labels (#44), Fox Hunt map initial view, trunk explanation paragraphs into Help.
+2.4 WEFAX scheduled "tune + record next chart" (see WEFAX section below).
+2.5 Sensors/meters UI: per-burst frequency in the burst inspector (currently always the tuned frequency); "FSK-like burst (not on/off keyed)" note; "bursts seen, no supported meter protocol" hint after N bursts with 0 decodes; require >=9.6 MS/s for meters on HackRF.
+2.6 Capture offset for RTL-SDR (HackRF-only today; engine already supports it) — see section at the end.
+2.7 Any Receiver/Display items not completed in 0.55.9 (R2, D1 — verify).
+
+## LATER (not scheduled; owner pulls forward)
+Update bundled rtl_433 (25.12 bundled; verify decoder IDs after update); alert sounds for watched radio ID / TG / decoder events; left-panel "Receivers" helper-card tab; Trunk following tab redesign; DMR Cap+ fleet design for systems wider than one capture (CC7: rest rotates across 452.3125-463.6); per-carrier cell coverage mapping (downlink only, no identities); editions from one codebase; RF Atlas rename (NAME-DECISION-RF-ATLAS.md).
+
+## Field data still wanted (no code needed)
+Utility meters: hopping bursts on 910.7/911.0/911.3/911.9/912.0/912.5 MHz are too weak at the current antenna (0 decodes from MRS and from bundled rtl_433 with all meter decoders; 40 dB RTL gain only raised noise). Needs a 900 MHz-appropriate antenna before protocol ID. More daytime HOT/EOT clips would help solve the HOT check bits and the EOT battery field.
+
+---
+# Detailed notes (history / reference)
+
+# Next build round: queued work
+
+Started December 13, 2026 (Claude). Planning only; nothing here is implemented. Code and packaging wait for the owner's explicit build instruction.
+
+## Approved for the next round
+
+### Channel-grid frequency snapping (approved Dec 13)
+
+Problem: discovery and automatic site-channel saving store the measured carrier (HackRF frequency error plus transmitter offset), sometimes also rounded by the 500 Hz / 1 kHz click snap. On Dec 13, 20 library entries in 400-520 MHz were off the channel grid by 246-1,500 Hz. Examples: Net 2 LCN 951 saved 463.900292 (real 463.900); Net 5 LCN 6 451.088 (451.0875); LCN 20 451.263 (451.2625); CC 10 rest 452.751 (452.750); CC 1 rests 461.049/461.151/461.376 (461.050/461.150/461.375); LTR homes about 1 kHz off. Effects: duplicates not recognized as the same channel, website/API mismatches, noisier channel-plan math.
+
+Plan:
+1. When saving a channel, snap to the band's real raster if the reading is within about 1.5 kHz of a raster point: 6.25 kHz in 450-470 and 470-512 MHz, 2.5 kHz in 150-174 MHz, and the correct raster for other land-mobile bands (verify 220, 700, 800, 900 MHz plans during implementation).
+2. Fallback (owner's rule): when the band raster is unknown or the reading is not close to a raster point, round to the nearest 500 Hz (100 Hz digit 0 or 5) and flag the entry for review instead of forcing it.
+3. Keep the measured value in LastObservedFrequencyHz and show the measured offset. A consistent offset indicates the HackRF PPM correction to set.
+4. One-time migration, after a library backup: correct existing entries and the LCN discovery files (`%LOCALAPPDATA%\MRS\lcn-discovery\*.json` reference exact Hz in Frequencies, Evidence, Roles and Required) together, so passed evidence stays linked. Tests for snapping, the fallback, and migration of a library plus a discovery file.
+
+Note: 452.738 ("DMR · CC 0 · 452.7380") is about 452.7375, the 12.5 kHz Tier III plan prediction for Network 2 LCN 58.
+
+## Waiting on the owner
+
+- Receiver and Display tab rework: owner is still reviewing 0.55.8 and will send notes. No changes until the notes are complete.
+- CTCSS/DCS history and persistence (per frequency: tone/code, first/last heard, count; last value shown until cleared; session log; remote /status). Offered Dec 13; not yet approved.
+
+## Deferred from 0.55.8 (see UPDATE-0.55.8.md)
+
+Start/Stop enable state and wording (#27/#39/#40), DMR talkgroup site merge (#33) and ID columns (#50), FT8 top strip (#59), moving trunk paragraphs to Help, TG/label labels (#44), Fox Hunt map initial view.
+
+## Later round
+
+- Rename to RF Atlas: see NAME-DECISION-RF-ATLAS.md. After the fix work.
+
+## Not planned
+
+- LCN "auto map" (unattended discovery that advances through networks): owner's idea, shelved Dec 13; may return later.
+
+## Library data change made Dec 13 (outside a build)
+
+At the owner's request, three predicted candidates were added to the frequency library (backup `frequencies.json.before-predicted-lcn-20261213-142330.bak`): Net 2 Site 1 452.7375 (LCN 58) and 464.225 (LCN 977); Net 5 Site 1 461.900 (LCN 871). Each is named "Predicted LCN n", role Candidate, evidence "Provisional identity; predicted, not observed". Basis: a 12.5 kHz Tier III channel plan that fits Net 5 LCNs 6, 20, 55, 73 and anchors Net 2 on LCN 951 = 463.900.
+
+
+## Scope decisions (owner, Dec 13 14:46)
+
+Next build includes: channel-grid snapping (above); CTCSS/DCS persistence (last tone/code held until cleared or changed, per-frequency history with first/last heard and count, session log, remote status); from 0.55.8 leftovers: DMR talkgroup site merge (#33) and IDs columns (#50), FT8 top strip (#59), TG labels (#44), Fox Hunt map initial view, trunk paragraphs to Help. Not in it: Start/Stop wording (#27/#39/#40), RF Atlas rename (later build), auto map. Owner may revise after seeing results.
+
+Receiver tab (approved):
+- R1 Remove the panel's duplicate Start/Apply and Stop (header has Start/Stop); move Save beside the device picker.
+- R2 "Reconnect same receiver on loss" as a compact checkbox on the device row; explanation in a tooltip.
+- R3 Move live diagnostics lines (Input RMS / rail samples, Hardware span) into a tooltip on the LNA/VGA row.
+- R4 Rate dropdown shows only the rate ("2.4 MS/s"); detail in a tooltip (currently truncated).
+- R5 Move Audio AGC to the Audio tab.
+- R6 Keep one "Recalibrate noise floor" (Receiver tab, with RF squelch); Scan tab's button points to it. Label the header Sql slider as audio squelch.
+- R7 Collapse offset/gain, PPM and decoder checks by default.
+
+Display tab (approved):
+- D1 Drop the repeated "Reference ·" prefix under the Reference group heading.
+- D2 Bandplan list: no inner scrollbar (wheel gets stuck); full list inside a "Plans" section collapsed by default.
+- D3 Number boxes (Gain, History, Refresh, Averaging) react to the wheel only when focused, like the sliders.
+- D4 The "Display only…" tooltip only on the tab header, not the whole panel.
+- D5 Bandplan folder path inside "Files and tools"; keep the "34 plans · 1,742 entries" line.
+- D6 "Auto spectrum" and "Auto waterfall" on one row.
+
+Field note: LCN discovery for Net 2 Site 1 lists 452.7375 and 461.8625 as out of capture (2.4 MS/s around 463.94 MHz); they are only checked by a probe retune after a grant, which can miss short calls. A second receiver as the discovery camping receiver may cover them.
+
+
+## Later: multi-receiver screen management (needs brainstorm first, Dec 13)
+
+Trigger: setting up a camping receiver (Receiver B, RTL-SDR) for Net 5 discovery left four windows stacked on the laptop screen (Receiver A, its Spectrum window, a full-size Receiver B window, the Receivers manager). Owner: screen space matters on one screen, and even two screens are hard to organize. Starting ideas, not decisions: a compact strip for helper receivers (camping/voice) inside the main window; all receivers in one window with a selector; saved layouts per screen setup; dialogs closing when done. Brainstorm with the owner before any design.
+
+Brainstorm round 1 (owner answers, Dec 13 ~15:00):
+- Screens: primarily laptop only; laptop + TV (spectrum on TV) when researching/developing. Design for one laptop screen first.
+- Receiver count: variable per user, not fixed. Owner has a HackRF, 4 USB dongles, and several UHF/VHF radios (data-interface radios).
+- Helper receivers (slaved voice follower / voice-only trunk follower): basics only — tuned frequency/status, tuner settings and reception controls. No modes, protocols, frequency manager etc.
+- Most wanted on screen together: spectrum/waterfall, decoded messages/call log, receiver controls. (Discovery/trunk status not selected.)
+Working concept (Claude, for discussion): independent receivers keep a full view; helper roles collapse to compact cards (frequency, role/state, signal level, gain/PPM, volume/mute/squelch) in a dock in the main window that scales to N receivers, with "expand" for the full view on demand; one spectrum area that can switch receivers or pop out to the TV; saved Laptop and Laptop + TV layouts.
+
+Brainstorm round 2 (owner answers, Dec 13 ~15:10):
+- Helper cards: the left panel is already full, so only as a new left-panel tab (e.g. "Receivers"). A right column would cramp the screen; a floating mini window would get in the way. A bottom strip is possible but the owner wants to see a demo first. Constraint: main nav tabs must stay fixed, so a new tab needs a spot that does not move existing tabs.
+- Independent receivers: chosen per receiver in the receiver setup screen (tab in the main window vs separate window). Use case: a stand-alone analog monitor, e.g. NOAA weather, fire/EMS paging, a local GMRS or amateur net.
+- Decoded messages / call log: combined across receivers by default, with a filter per receiver.
+- Data-interface UHF/VHF radios: shown as the same cards as SDRs.
+Next: demo/mockup of the left "Receivers" tab vs a bottom strip before deciding.
+
+Mockup decision (owner, Dec 13 15:13): Option 1 — helper receiver cards in a new left-panel "Receivers" tab (third row of the tab grid; existing six tabs do not move), because it doesn't take vertical space from the spectrum/call log. Bottom strip rejected. Mockup: https://claude.ai/artifact/1kmi9mPett2BsTP15eSTGh. Card contents per mockup: name/device, role badge, frequency, current state, signal bar, gain, volume, squelch, mute, open-full-view button. Combined call log with per-receiver filter chips. Still a later build; not scheduled.
+Owner (15:14): the two spare slots in the third tab row stay reserved for future tabs (splitting off an existing tab, or new options) without moving existing tabs.
+Owner (15:15): move Bandplans out of the Display tab into its own left-panel tab in the third row (one of the spare slots). Timing to be confirmed (next build alongside the Display rework, or with the Receivers tab).
+Owner (15:15): Bandplans tab goes in the NEXT build. Left-panel grid gains a third row: Bandplans in the first slot; the other two stay empty/reserved (Receivers tab takes one later). Existing six tabs keep their positions. The Display tab keeps spectrum detail, view, gain/contrast, speed/smoothing, themes and presets; the Bandplans tab gets show strip / channel markers / expanded details / strip below / uplinks / calculated grid / collect P25 site plans, the plan list (no inner scrollbar, grouped, no "Reference ·" prefix), and Files and tools with the folder path. Update shortcuts that open the bandplan manager (ShowBandManager etc.) and the smokes/tests that look for it under Display.
+
+
+## Later: Trunk following tab rework (design accepted Dec 13 15:31)
+
+Owner likes the mockup (https://claude.ai/artifact/3e8E53jvMmPSd91AUN82t3) and may adjust after real-world use. Not in the next build unless the owner pulls it forward.
+- Left: "Known systems" list from library + discovery (DMR sites and P25 systems) with status badges Ready / Partial n/m / No map, filter chips (All, Ready, Partial, DMR, P25) and a ▶ per row (greyed when no map).
+- Selected system: type, control/rest, color code, map badge, one ▶ Follow / ■ Stop following button (also double-click a row; right-click a site folder in Frequencies → "Follow this system"). MRS creates/updates the profile from the discovered map; no typing.
+- Plain status bar: following state, rest/control, current call with talkgroup name and "Talking: radio ID · name"; Skip / Hold TG / Ignore TG only during a call. Receivers line with "Change receivers…".
+- Carrier map read-only with Edit; Advanced / filters collapsed to a one-line summary (allow/ignore, hang, max, retune permission, require confirmed map).
+- Partial maps can be followed with a warning and a "Discover missing LCNs" hand-off; calls on unmapped LCNs logged as "Missed — LCN n not confirmed" with talkgroup/radio when the grant names them.
+- Call history: Time, Event, Talkgroup (ID · label), Radio (ID · label; unknown in grey, right-click to name, saved to the shared TG/radio label stores), LCN/slot, Detail. No empty Stop rows; no P25-only columns on DMR.
+- Fix noted from the current tab: LCN discovery start/stop writes empty "Stop" rows into trunk history.
+
+
+## Added to next build (owner, Dec 13 16:44) — from sensor / mesh field tests
+
+Field results Dec 13: sensors decode correctly (433.92 TPMS "Citroen" protocol; 315 MHz Schrader EG53MA4 TPMS 6/6 with backend check passing); truck fob bursts detected but listed as envelope-only (FSK, rolling code — expected). Meshtastic LongFast on 906.875 heard nothing in ~60 min (likely no local nodes on that slot/preset).
+- Analysis > Sensors: Pulse / burst inspector table only shows ~2 rows while space below sits empty — give the table the space.
+- "Raw result / pulse timings" box renders white on the dark theme — theme it.
+- Burst notes: when the envelope is steady but the carrier frequency moves, say "FSK-like burst (not on/off keyed)" instead of "too few transitions to identify a protocol".
+- Meshtastic/MeshCore: add a MeshCore USA preset (910.525 MHz, 62.5 kHz, SF7, CR 4/5; current built-in MeshCore start values SF8/CR4/8 don't match it) and Meshtastic MediumFast slot 45 (913.125 MHz, SF9, 250 kHz) as presets; slot markers already exist on the spectrum.
+
+
+## Field tests Dec 13 evening + research item
+
+- Railroad EOT confirmed live: unit 4606, 88–90 psig, motion 1, marker 1, BCH accepted, decoded simultaneously by HackRF and RTL (owner lives ~0.5 mi from a busy line). HOT still unconfirmed (sparse by nature).
+- Utility meters (ERT SCM/SCM+/IDM) at 912.6 MHz: 93 bursts, 0 readings in ~16 min — likely AMI mesh meters locally, not ERT. Plan items: when Utility meters is chosen on HackRF, offer/require ≥9.6 MS/s (2.4 MS/s gives "span does not fit capture"); after a while with many bursts but no readings, say "bursts seen, but no supported meter protocol (ERT) — may be AMI mesh meters".
+- Research only (no build commitment): DPU / distributed power (Locotrol) seen on Receiver B's spectrum near HOT/EOT (~452.925 / 457.925 MHz). Check decode feasibility: is there an openly documented wire format? Characterize local bursts (frequency, interval, duration) first.
+- DPU first capture (dpu.mrsiq, RTL 960 kS/s, 18 s, Dec 13 22:15Z): one ~300 ms burst on 452.9255 MHz (DP channel 452.925 + ~500 Hz RTL offset), ~8 dB SNR in 12.5 kHz — too weak to resolve FSK tones, bit rate or framing. Same file: unrelated strong bursts on 453.013 (~180 ms) and 452.676 MHz (~230 ms). Next capture: HackRF ~455.4 MHz at 9.6 MS/s covering HOT/EOT/both DP channels, 30–60 s at closest approach, watch clipping. Owner set automatic I/Q recording on DPU and HOT to catch the next train.
+
+## Future idea (owner, Dec 13 17:43): alert sound when a waited-for signal arrives
+
+When waiting on a trigger (automatic/triggered I/Q or audio recording, a decoder such as HOT/EOT, a watched frequency), play a notification sound when the signal is detected. Owner idea; not scheduled. Starting points for design: choose events (recording started, first valid decode, specific protocol/unit/talkgroup), pick sound per event, cooldown so a busy channel doesn't repeat every second, optional Windows notification, mute / quiet hours, works from any receiver (shown with the receiver name).
+Owner addition (17:44): alert sounds should also cover P25 and DMR — e.g. a specific radio ID or talkgroup ID heard (watch list), not only railroad/recording triggers.
+
+## Later architectural item (owner, Dec 13 18:13): editions from one codebase — NOT primary focus
+
+Priority: get everything working in the full suite (current product) first. This comes after the fix rounds, alongside or after the RF Atlas rename.
+- Idea: release smaller single-purpose apps (e.g. Rail for railfans, Air, Trunk/P25-DMR) plus the full RF Atlas Suite, so users who only want one area don't get the rest.
+- Approach (agreed direction): one codebase, not separate projects. Shared core (receivers, spectrum/waterfall, recording/replay, frequency library, bandplans, alerts, remote API) plus feature modules (Rail, Trunking, Aviation, Amateur/TX, Sensors/ISM, Paging, Mesh, Broadcast…). Editions are packages built from the same source with chosen modules.
+- Cheap first step when the time comes: first-run "What do you want to monitor?" profile that hides unused tabs/decoders in the suite.
+- Planning notes: gradual extraction of features from MainWindow into modules; per-edition start/self-test checks; verify licenses of bundled decoders (some GPL, e.g. LoRa helper) per edition.
+
+## HOT decoding (owner wants it, Dec 13 19:15) — next build work item + research
+
+Evidence: automatic I/Q clips on Receiver A (HackRF, 9.6 MS/s, center 453.1875) at 452.9375 MHz, Dec 14 00:10–00:16Z, files `C:\Users\wapak\OneDrive\Desktop\mrs\MRS-AUTO-A-20261214-*.mrsiq` (9 clips; keep them). Bursts up to +28/+29 dB in channel, 0.5–1 s. FM-demodulated audio shows 1500 Hz with 900/2100 Hz sidebands = 1200 baud FFSK on 1200/1800 Hz, same physical layer as EOT. MRS decoded zero HOT frames during them (EOT decodes fine).
+Likely cause: RailDecoder.cs treats HOT exactly like EOT (same sync 10101011100010010, 45 data + 18 BCH check bits, same polynomial/XOR mask). Head-to-rear (HOT) messages are probably a different frame layout, so frames never validate. A quick offline bit-slicer on the clips found the EOT frame sync only at scattered positions without a clean preamble — framing not recovered yet.
+Plan:
+1. Offline research tool (Python, not shipped) on the saved clips: robust FFSK demod with clock recovery; find the actual preamble/sync and message length; test candidate error checks (BCH variants, CRC).
+2. Sources: US patent 5,377,938 "Railroad telemetry and control systems" (Pulse Electronics) and related patents for the head-to-rear message structure; SoftEOT/SoftDPU behavior; FRA WiDTL report.
+3. In MRS: separate HOT frame definition from EOT; add an "unvalidated HOT burst" row (raw bits) when sync is found but the check fails, so on-air HOT is visible while the format is being confirmed; regression test from these clips.
+4. Recording tip for owner: raise automatic I/Q pre-trigger on Receiver A from 0.01 s to ~0.5–1 s so preambles aren't cut; enable "Show unvalidated" on the Railroad tab.
+
+## Railroad additions (owner approved Dec 13 19:31) — with HOT decoder work
+
+References: traintap (https://github.com/trickv/traintap, GPL-3.0, based on PyEOT — ideas only, no code copied) and a SoftEOT screenshot shared by the owner (SoftEOT group: https://groups.io/g/SoftEOT, members-only). See RESEARCH-HOT-2026-12-13.md.
+1. EOT bit-error correction: when the BCH check fails, try correcting a few bit errors (syndrome decoding) and mark frames as "corrected (n bits)"; keep uncorrectable ones out unless Show unvalidated.
+2. Full EOT field set: decode and label all fields SoftEOT shows — ID, PSI, Motion, Marker, Main Batt, Marker Batt, Cmd, Chain, Msg Type, Discr (hex), Valve, Conf. The current "battery charge field %" is likely a misread: SoftEOT shows Main Batt as a small status value (e.g. 3). Verify bit positions against PyEOT/traintap field tables and the Dec 13 unit 4606 frames.
+3. Train log on the Railroad tab ("Movements"): one row per EOT unit per pass — ID, min/max PSI, motion, frame count, duration, first/last heard; persists in the session log/export.
+4. Counters like SoftEOT's status bar: EOT / HOT / DPU frame counts, valid vs invalid, error rate.
+5. Channel filtering: tighter channel filter so DPU 457.925 and the 457.950 neighbor don't leak into EOT 457.9375 (idea from traintap DSP notes).
+
+## rtl_433 (owner approved Dec 13 19:40)
+
+1. NEXT BUILD — Gridstream in the Utility meters profile: SensorPipeline `MeterProtocols` is `[149,154,160,223,228,282,290]` (ERT SCM, SCM+, IDM, Badger ORION, Neptune R900, Orion endpoints). The bundled rtl_433 (406f9a3) already has Landis & Gyr Gridstream [271] 9.6k, [272] 19.2k, [273] 38.4k (902–928 MHz FHSS, 100/300 kHz channels, FSK) — add them. Field context: Dec 13 the 905–925 MHz waterfall showed broad hopping bursts and the ERT-only profile decoded nothing; Gridstream is a plausible match. Some Gridstream frames are AES-encrypted (subtype D2/CI 0x52); headers still identify meters. Update Help/meters text and the self-test protocol list; verify capture span/rate for 38.4k.
+2. LOWER PRIORITY — update bundled rtl_433 from 406f9a3 (Oct 2026) to current master (~100 commits as of Dec 13): FSK detection rework (decide by decoding, parallel detectors, key-up blip fixes — relevant to FSK TPMS and fobs), LoRa PHY + LoRaWAN parsing/decryption, ~14 new decoders (e.g. Baylan UM-1, Paradox Magellan, Chamberlain DIP, GangQi, Hollarm), ~20 new remote confs, EezTire TPMS false-positive fix, LandisGyr-GS length fix. Requires re-applying M.R.S. changes, rebuilding rtl_433.exe, updating SHA256.json, LICENSE/Sources/SOURCE-AND-BUILD notes (GPL-2.0-or-later), re-checking decoder IDs used by MRS (IDs can shift) and rerunning sensor fixture tests.
+
+## WEFAX: arm auto-tune AND record the next chart (owner request Dec 13 19:42)
+
+Problem: Weather > WEFAX "Arm auto-tune" refuses while automatic I/Q (or automatic MP3/VOX) is armed. Cause: WeatherControls.CheckWeatherTune treats `automaticIq.Armed || automaticAudio.Armed` (plus manual recording, scans, following etc.) as "receiver busy" so a scheduled retune can't change frequency under an armed recorder.
+Plan: add a scheduled "Arm auto-tune + record" option for WEFAX: at the session time MRS tunes, then starts a timed recording of the chart (choice: I/Q and/or audio WAV, length from the schedule's chart duration or a set number of minutes, with lead-in), live WEFAX decode if enabled, then stops and names the file with station/chart/time. Keep the safety rule for other cases: never retune under someone else's armed recorder; the WEFAX job owns its own recording from tune to finish. Show the armed job and next start in the status line; cancel cleanly if the receiver changes. Tests: scheduled tune + record timeline, refusal when another task owns the receiver, missed-session handling (>30 s late), file naming.
+
+## Other SDR projects reviewed (Dec 13, from github.com/topics/rtl-sdr)
+
+- dsd-neo (https://github.com/arancormonk/dsd-neo, GPL-3.0): actively maintained fork of DSD-FME (which MRS already uses as the external digital-voice decoder). Adds P25 Phase 2, dPMR, M17, network audio, auto-PPM; native Windows build. APPROVED (owner Dec 13): evaluate as a drop-in replacement for the bundled DSD-FME. Runs as a separate external program (GPL stays at arm's length, like rtl_433). Check: its CLI flags vs what MRS passes to DSD-FME; audio/IO path; version/licenses/SHA in About + Decoders notes; keep DSD-FME fallback until parity confirmed on real signals.
+- UAT 978 MHz (aviation): owner says MRS already has UAT foundations. APPROVED (owner Dec 13): expand existing UAT support (FIS-B weather text/graphics, TIS-B traffic) building on what's there; fold into the existing ADS-B/aviation map. Scope the current UAT code before planning specifics.
+- GopherTrunk (Apache-2.0): reference — permissive license, so design/approach can be studied. Notable: one-dongle "wideband" channelizer + per-grant voice taps (control + voice from one SDR) — relevant to LCN discovery out-of-capture problem and the Receivers/Trunk-following redesign. Not adopting now; keep as design reference.
+- Lower priority references: RTLSDR-Airband (multi-channel AM/NFM from one capture — idea for standalone monitors), OpenWebRX (browser multi-user SDR — idea for future remote listening via MRS remote API).
+- Not pursuing: IMSI-catcher and similar (capture of third parties' cellular identifiers — privacy/legal). EU-only (DAB, wireless M-Bus). Transmit/attack-focused tools.
+
+## Feature (owner approved Dec 13 20:25): per-carrier cell coverage mapping — SDR-only
+
+Replaces/expands the weak "Cellular survey" tab (currently just energy-above-floor). Receive-only on the cellular DOWNLINK (self-announcing broadcast beacons). No device/identity capture of any kind — explicitly NOT an IMSI/TMSI/phone-tracking feature, and NOT phone/modem diagnostic drive-testing (that would be a cellphone project, out of scope). All data comes from the tower announcing itself to everyone.
+
+What it does:
+- Cell detection per band: LTE PSS/SSS -> Physical Cell ID (PCI) + RSRP/RSRQ; 5G NR SSB -> PCI + SS-RSRP. Decode MIB/SIB1 for carrier PLMN (MCC/MNC -> AT&T/Verizon/T-Mobile/FirstNet/etc.), Cell ID, TAC, bandwidth.
+- Optional SIB4/SIB5 neighbor-list decode = broadcast handoff-candidate graph (no identity).
+- GPS tagging via existing Fox Hunt GPS trails: log {carrier, PCI, RSRP, lat/lon, time} while driving.
+- Maps on the existing offline map: per-carrier RSRP heatmap (coverage), dominant-carrier map, cell-boundary/overlap (handoff) zones, detected sites with rough location estimated from RSRP peaks along the route.
+
+Why SDR beats a phone here: HackRF hears ALL carriers at once; a phone only sees its own SIM's network. EM use: post-disaster drive a route -> per-carrier coverage + dead-zone map independent of handset.
+
+Scope/effort:
+- Main dev work = cell-detection DSP (PSS/SSS/SSB sync detection, MIB/SIB decode). Reference receive-only downlink decoders: LTE-Cell-Scanner (JiaoXianjun), srsRAN cell search (check licenses; separate-tool or clean-room as needed).
+- Reuse existing: Fox Hunt GPS trails, offline map, I/Q capture.
+- HackRF reaches all bands (600 MHz–3.98 GHz); RTL-SDR (<~1.7 GHz) only low bands (600/700/850), HackRF needed for PCS/AWS/CBRS/C-band.
+- LTE cells up to 20 MHz; sweep the band a carrier-span at a time (HackRF 20 MS/s).
+- Later build, not the next one.
+
+
+## BUG: P25 fleet voice receiver decodes no audio (field, Dec 14 ~02:45Z)
+
+Live test on a P25 Phase I system (confirmed Phase I: owner's Unication pager decodes its voice). WACN BEE00 / System 348 / NAC 0x345 / RFSS 1 / Site 22 (likely Ohio MARCS), control 774.30625 MHz. Fleet: Receiver A (HackRF) = Trunk control, Receiver B (RTL-SDR) = Trunk voice.
+- Works: control decode, grant tracking, talkgroup IDs (22525, 5511, 54757), NAC, and fleet voice-receiver steering — B is assigned and retunes to each voice channel (769.706, 770.031, 853.225, 851.1875 …).
+- Fails: decoded audio samples stay 0. Every lease logs "Tuned … awaiting matching decoded voice" then ends on "Hang/maximum timer" or "P25 terminator". Two modes: (a) 0.3–0.4 s leases ending on terminator = B arrives after the (short) call; (b) 2.5–3.2 s leases on the correct voice freq with zero audio decoded.
+- So on a busy system with short calls, per-grant RTL retune (BeginFleetVoice: receiver.Retune then wait up to 5 s for AppliedChannel) is too slow for mode (a); mode (b) suggests the external voice path (trunkRadio.StartExternal) isn't locking C4FM on B, or RTL SNR at 700/800 MHz is too low, or a voice-channel frequency/bandwidth mismatch.
+- Diagnostic to run: single-receiver P25 following on HackRF alone at 20 MS/s centered ~772 MHz (covers control 774.306 + 700-band voice 769–771 in one capture, no retune, no RTL). If voice decodes -> fleet retune/RTL is the cause; if not -> P25 voice decoder/reception. Result: (to fill in).
+- Fix directions to weigh: faster/earlier voice retune or pre-arm; relax the "require matching full voice LC before audio" gate for late entry (currently muted by design) at least to mid-call LDU sync; verify P25 voice decode runs on a fleet voice receiver (StartExternal path) independent of the manual P25 I voice toggle; check band-plan voice frequency calc vs the pager.
+
+Single-receiver diagnostic result (Dec 14 ~02:50Z): HackRF alone, Independent role, P25 following on 774.30625.
+- 20 MS/s: followed an in-capture voice call itself (logged "Follow 770.431 TG 7521") but hit "Trunk I/Q overrun; stopped" (PC can't sustain 20 MS/s P25 control+voice) and clipped badly (rail samples 17–66% at LNA 40) — inconclusive on decode.
+- 9.6 MS/s: no overrun, "Monitoring control inside capture", but the common 700-band voice channels (769.7, 770.03) sit at/below the lower capture edge when centered on the control (774.306, capture ctr 774.556 → ~770.05–779.05), and all 800-band voice is out of capture, so few/no calls land in-capture to self-decode. Inconclusive.
+- Conclusion so far: fleet voice path never produces audio (B tunes but never locks/validates voice before hang/terminator); single-receiver self-decode not cleanly exercised due to capture geometry + CPU. Need offline analysis.
+- Recommended definitive step (for the build, not live): record I/Q of one voice channel during an active call (park the RTL on e.g. 851.1875 or 770.031 at 960 kS/s and /iq record ~20–30 s) AND/or a HackRF control+voice capture, then analyze offline whether clean P25 C4FM voice is present and why the decoder doesn't produce audio. Compare against the owner's Unication (which decodes this Phase I voice). Also test: does lowering the "awaiting matching full voice LC" gate / faster voice retune help; does a fleet voice receiver actually run the C4FM decoder (StartExternal) vs just capturing NFM.
+
+=== P25 FLEET VOICE BUG — ROOT CAUSE CONFIRMED (Dec 14 ~03:10Z, live + code read) ===
+What is NOT broken (proven live on Site 22 P25, confirmed Phase I via owner's Unication):
+  - P25 voice DECODER works: Receiver A as Independent decoded 181440 audio samples on an in-capture clear call.
+  - Encryption detection works: TG 7521 (owner confirms primarily encrypted) is correctly flagged "Encrypted" and muted. TG 54757 Allen County dispatch and TG 51506 OSP Post 6 are clear/active = good clear test targets.
+What IS broken — the FLEET voice-receiver path (control A dispatches grant to voice receiver B):
+  - Observed: B (RTL, started, role Trunk voice -> control A) oscillates between "Following P25 TG xxxx control A" and "manual"; A's status shows "Voice receivers assigned: 0" and the log thrashes Assignment request -> Tuned -> Released/Call end in <0.4 s loops; decoded audio samples stay 0.
+  - Code path: ReceiverFleet.BeginFleetVoice sets ChannelSettings(call.Hz,"NFM",P25?16000:12500), retunes the voice receiver, waits up to 250x20ms=5 s for AppliedChannel, then TrunkRadio.StartExternal(call,profile). StartExternal = Start(new(source,source,call.Protocol,call.Hz,[])) + ExternalVoice=true + Model.AssignExternal(call,source).
+  - Release gate (ReceiverFleet.cs ~L39): ended = !trunkRadio.Running || trunkRadio.Model.Active==null; if(!fleetVoiceBusy && ended) EndFleetVoice("Voice call ended"). So the moment the external voice worker has Model.Active==null (no decoded voice yet), the lease ends and the control re-assigns -> thrash.
+  Two compounding failure modes:
+  1. Short dispatch calls (54757 is brief) end on the control BEFORE B finishes its up-to-5 s retune, so the lease is released before B can decode — B never gets a chance on short calls.
+  2. On longer leases (2.5-3.2 s) B is on frequency but the external voice worker produces 0 AudioFrames — i.e. StartExternal's I/Q worker isn't decoding P25 C4FM from the retuned capture the way the in-capture/Independent path does.
+FIX DIRECTIONS (build, not yet):
+  a. Ensure the external voice worker (StartExternal path) actually feeds the P25 C4FM decoder from the voice receiver's retuned capture so AudioFrames increments. The decoder itself is proven good (Independent = 181440 samples); the gap is in the external feed/channel extraction, NOT the decoder.
+  b. Add a short grace window before "Voice call ended" so a lease isn't torn down while Model.Active is momentarily null right after assignment, and so short calls aren't dropped mid-retune.
+  c. Cut voice-receiver retune latency (pre-stage/park the voice receiver, or shorten the 5 s wait) so brief dispatch calls are caught.
+  d. UI: show "Voice receivers assigned: N" counting STARTED+eligible receivers, and warn plainly when an assigned voice receiver's SDR is not started (today it silently reads 0 and thrashes). Also surface the retune/feed state per voice receiver.
+Known-good clear test targets on this system for the fix: TG 54757 (Allen County dispatch), TG 51506 (OSP Post 6). Avoid 7521/7524 (encrypted).
+
+=== HOT decoder: field data now available (Dec 14) ===
+Overnight capture near CSX Toledo Sub decoded 6 HOT units; HOT unit-address field confirmed (bits 5-21, LSB first, matches EOT unit on 3 trains). HOT sync/framing, layout, validation approach, EOT error-correction fixtures and the battery-field check are in RESEARCH-HOT-2026-12-13.md ("OVERNIGHT RESULTS"). The HOT decoder item is now implementable (unit + raw type/command); the 33-bit HOT check remains open.
+
+=== Daytime field tests started Dec 14 12:40Z (07:40 ET) ===
+- Receiver A (HackRF): same HOT/EOT auto I/Q capture as overnight (452.9375 trigger, capture center 455.4375, 9.6 MS/s, pre 0.5 s / tail 2 s / max clip 6 s, limit 4096 MB). Goal: more distinct HOT messages (solve 33-bit check, command field) and EOT battery-field check. Analyze with %TEMP%\rail_an\rail_an.py + summ.py + levels.py (update the time cut in rail_an.py).
+- Receiver B (RTL): Analysis > Sensors/meters/bursts > Utility meters profile, preset 911.6 MHz, 2.4 MS/s (covers ~910.4-912.8 incl. the 912.6 spot where the earlier ERT test logged 93 bursts / 0 reads). Goal: field-verify 0.55.9 Gridstream decoders (rtl_433 IDs 271/272/273). Result = Utility meters table + Current run message/burst counts; export via "Export observations..." when done. If still 0 reads with many bursts, capture short I/Q clips of the bursts for offline identification.
+- 13:07Z meter check: 86 bursts / 0 messages after 25 min at RTL gain 29.7 dB. 45 s I/Q (Desktop\mrs\iq\MRS-IQ-B-20261214-080520-meters-911p6.mrsiq) analyzed with %TEMP%\rail_an\meters.py/meters2.py: 17 bursts in 43 s on a channel grid ~910.70/911.00/911.30/911.90/912.00/912.50 MHz (hopping AMI network, consistent with Gridstream but protocol not yet confirmed), 1-5 ms per detected segment, often in pairs 6-9 ms apart on the same channel; peaks only 10-21 dB above noise in 586 Hz bins -> near 0 dB SNR across a full meter channel. No ADC clipping. Likely cause of 0 decodes = weak signal, not decoder. Raised RTL gain to 40.2 dB at 13:07Z and left analysis running. Burst inspector shows only the tuned frequency for every burst (no per-burst frequency) — worth adding, since hopping meters land anywhere in the capture.
+- 13:15Z rtl_433 offline check (bundled rtl_433 25.12, on 43 s I/Q at 40 dB gain, converted to .cu8 with %TEMP%\rail_an\to_cu8.py, run via run433.ps1): 0 decodes from all meter decoders (149,160,161,223,228,255,260,271,272,273,277,282,290,338,373,379,385), with and without -Y autolevel -Y minsnr=4. Analyzer (-A) detected only 2 packages at ~9 dB SNR, "Guessing modulation: No clue". MRS's live rtl_433 command line already enables -R 149 154 160 223 228 271 272 273 282 290, so decoder selection is not the problem. 40 dB RTL gain raised noise (MRS burst count 86 -> 8959) rather than signal; reverted to 29.7 dB. Conclusion: meter bursts too weak at this antenna/location; next step is a 900 MHz-appropriate antenna (or the HackRF with a better antenna) before any protocol identification. Protocol still unconfirmed (could also be a network rtl_433 does not support).
+
+=== Owner request (Dec 14): capture offset for RTL-SDR ===
+Today the capture offset is HackRF-only: the CaptureOffsetEnabled/CaptureOffsetKhz controls sit in the "HackRF offset / gain" panel and DecoderSetupControls.cs applies ReadCaptureOffset() only when SelectedHackRf. The receiver engine already takes a captureOffset on Start for any backend, so this is mainly UI + validation: show the offset field for RTL-SDR, clamp |offset| to well inside the selected RTL rate (e.g. <= 40% of rate; RTL usable ~0.9 x rate), default a small offset (e.g. +250 kHz at 2.4 MS/s, smaller at 960 kS/s) to keep the RTL DC spike off the listening channel, and persist per device in savedCaptureOffsets like HackRF. Small item.
