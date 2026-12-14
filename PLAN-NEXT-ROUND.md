@@ -61,6 +61,14 @@ Interference tools (owner idea Dec 14, NOTE ONLY - not scheduled):
 - Software notch: right-click a signal on the spectrum -> notch it out of the I/Q before channelization (40-60 dB on a narrow carrier). Helps only when the strong signal leaks through DSP, not when the SDR input is overloaded/clipping (that needs gain reduction or a hardware filter/attenuator).
 - Transient (impulse) blanker for DMR/P25/NXDN channels: detect short broadband key-up/key-down splatter from a strong nearby transmitter and blank those milliseconds so FEC sees a gap instead of garbage. Field example Dec 14: Lima Cab ~461.225 key-up/down bursts (~+/-15 kHz, local to that transmitter, not receiver overload) reaching the DMR CC 3 channel at 461.250.
 
+Modular architecture (owner idea Dec 14, PLAN IDEA - schedule AFTER Round 2 bug fixes; not now):
+- Master program keeps receivers, I/Q capture/replay, spectrum/waterfall, audio, recording, main tabs, remote control, settings. Features become module DLLs in a Modules folder behind one stable versioned contract (samples/frequency in; decoded rows, status line and tab UI out).
+- Benefits: module-only build + module tests in seconds to ~1 min; module-only updates; agents (Claude/Codex/others) work in separate module folders with far fewer collisions. Same mechanism gives "editions" (master + chosen modules).
+- Costs/rules: contract and host changes stay single-owner and coordinated; version check refuses mismatched modules; load modules only from the app folder; sign modules once code signing (note 16) exists; full-app checks still run before every release.
+- Order: design contract -> Railroad as first module (decoder already standalone; still changing) -> other decoders -> P25/DMR trunking last (tied into the receiver fleet). Convert one module at a time while other work stays elsewhere.
+- Can start now without code: agents working at the same time each use their own git branch or worktree; one coordinated merge + full checks.
+- Why not now: open bugs are small and local; a refactor while fixing them adds risk and blocks parallel work during conversion.
+
 ## Field data still wanted (no code needed)
 Utility meters: hopping bursts on 910.7/911.0/911.3/911.9/912.0/912.5 MHz are too weak at the current antenna (0 decodes from MRS and from bundled rtl_433 with all meter decoders; 40 dB RTL gain only raised noise). Needs a 900 MHz-appropriate antenna before protocol ID. More daytime HOT/EOT clips would help solve the HOT check bits and the EOT battery field.
 
