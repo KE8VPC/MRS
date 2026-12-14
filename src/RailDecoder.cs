@@ -13,9 +13,34 @@ internal sealed record RailFrame(ulong Data, uint Check)
     }
     internal bool Valid => Remainder((Data << 18) | (Check ^ 0b101011011101110000)) == 0;
     internal string Raw => FormattableString.Invariant($"{Data:X12}/{Check:X5}");
-    internal string Summary(bool hot) => hot
-        ? $"Head-end frame · type bits {Convert.ToString(Field(4, 3), 2).PadLeft(3, '0')} (meaning unresolved)"
-        : $"Unit {Field(7, 17)} · {Field(24, 7)} psig · battery charge field {Field(31, 7) * 100 / 127}% · motion {Field(42, 1)} · marker {Field(44, 1)}";
+    internal string Summary() =>
+        $"Unit {Field(7, 17)} · {Field(24, 7)} psig · battery charge field {Field(31, 7) * 100 / 127}% · motion {Field(42, 1)} · marker {Field(44, 1)}";
+}
+
+// 0.56.0 Round 1.4 (Claude): HOT (head of train, 452.9375 MHz) framing from the owner's Dec 13-14 captures
+// (RESEARCH-HOT-2026-12-13.md). 24-bit sync, then one 64-bit message sent three times. Bits are kept in
+// received order (bit 0 = first received). Bits 5-21 are the addressed EOT unit ID, LSB first (confirmed on
+// three trains). Bits 0-4 (header) and 22-30 (command) are shown raw; bits 31-63 are an unsolved check, so a
+// frame is accepted only when two of the three copies agree on at least 60 of 64 bits.
+internal sealed record HotFrame(ulong Message, int Agreement)
+{
+    internal const int MinimumAgreement = 60;
+    internal int Field(int offset, int width) => (int)(Message >> offset & ((1UL << width) - 1));
+    internal int Unit => Field(5, 17);
+    internal static string Bits(ulong value, int offset, int width) =>
+        new(Enumerable.Range(offset, width).Select(i => (value >> i & 1) == 1 ? '1' : '0').ToArray());
+    internal string Header => Bits(Message, 0, 5);
+    internal string Command => Bits(Message, 22, 9);
+    internal string Raw => Bits(Message, 0, 64);
+    internal string Summary =>
+        $"HOT addressing EOT unit {Unit} · header {Header} · command {Command} (meaning unresolved) · copies agree {Agreement}/64 · check unverified";
+    // Majority of three copies; agreement is the best pairwise match.
+    internal static HotFrame Vote(ulong a, ulong b, ulong c)
+    {
+        ulong majority = (a & b) | (a & c) | (b & c);
+        int agree = new[] { a ^ b, a ^ c, b ^ c }.Max(x => 64 - System.Numerics.BitOperations.PopCount(x));
+        return new(majority, agree);
+    }
 }
 
 internal sealed class RailDecoder
@@ -32,6 +57,13 @@ internal sealed class RailDecoder
     private double sum;
     private long samples, lastFrame = -1000;
     internal event Action<RailFrame>? Frame;
+    internal event Action<HotFrame>? Hot;
+    private const uint HotSync = 0b100011110001000100101001;
+    private readonly uint[] hotHistory = new uint[Symbol];
+    private readonly int[] hotCount = new int[Symbol];
+    private readonly ulong[,] hotCopies = new ulong[Symbol, 3];
+    private HotFrame? hotPending;
+    private long hotPendingAt, lastHot = -1000;
 
     private static (double[],double[],double,double,double) Tone(int hz)
     {
@@ -72,12 +104,45 @@ internal sealed class RailDecoder
                     }
                 }
             }
+            FeedHot(bit);
             if (history[phase] == Sync)
             {
                 count[phase]=1;
                 payload[phase]=0;
                 checks[phase]=0;
             }
+        }
+    }
+    // Every clock phase that locks onto a burst completes within one symbol; keep the best-agreeing copy
+    // from that window and report it once.
+    private void FeedHot(int bit)
+    {
+        if (hotPending is { } ready && samples - hotPendingAt >= Symbol)
+        {
+            hotPending = null; lastHot = samples;
+            Hot?.Invoke(ready);
+        }
+        hotHistory[phase] = ((hotHistory[phase] << 1) | (uint)bit) & 0xffffff;
+        if (hotCount[phase] > 0)
+        {
+            int offset = hotCount[phase]++ - 1;
+            hotCopies[phase, offset / 64] |= (ulong)bit << (offset % 64);
+            if (offset == 191)
+            {
+                hotCount[phase] = 0;
+                var frame = HotFrame.Vote(hotCopies[phase, 0], hotCopies[phase, 1], hotCopies[phase, 2]);
+                if (frame.Agreement >= HotFrame.MinimumAgreement && samples - lastHot >= 3 * Symbol)
+                {
+                    if (hotPending == null) { hotPending = frame; hotPendingAt = samples; }
+                    else if (frame.Agreement > hotPending.Agreement) hotPending = frame;
+                }
+            }
+            return;
+        }
+        if (hotHistory[phase] == HotSync)
+        {
+            hotCount[phase] = 1;
+            hotCopies[phase, 0] = hotCopies[phase, 1] = hotCopies[phase, 2] = 0;
         }
     }
     private double Power(int index)

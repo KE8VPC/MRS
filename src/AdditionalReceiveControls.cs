@@ -220,13 +220,22 @@ public partial class MainWindow
     private void NewRailDecoder()
     {
         railReceiver=new RailDecoder();
+        // EOT frames are only meaningful on 457.9375 and HOT frames on 452.9375; the other framing is ignored per channel.
         railReceiver.Frame+=frame=>{
-            if(railContext is not {} context || RailProfile(context.FrequencyHz) is not string mode)return;
+            if(railContext is not {} context || RailProfile(context.FrequencyHz)!="EOT")return;
             if(railPending.Count>=128)railPending.Dequeue();
-            bool hot=mode=="HOT";
-            railPending.Enqueue(new PacketObservation(DateTimeOffset.UtcNow,context.Source,context.Replay,context.FrequencyHz,
-                context.PositionSeconds,"BCH accepted",hot?"":frame.Field(7,17).ToString(CultureInfo.InvariantCulture),
-                "","",mode,frame.Summary(hot),null,frame.Raw,"Railroad "+mode,true,SourceKey:context.Key));
+            int unit=frame.Field(7,17);var now=DateTimeOffset.UtcNow;
+            railPending.Enqueue(new PacketObservation(now,context.Source,context.Replay,context.FrequencyHz,
+                context.PositionSeconds,"BCH accepted",unit.ToString(CultureInfo.InvariantCulture),
+                "","","EOT",frame.Summary()+RailUnits.ObserveEot(unit,now),null,frame.Raw,"Railroad EOT",true,SourceKey:context.Key));
+        };
+        railReceiver.Hot+=frame=>{
+            if(railContext is not {} context || RailProfile(context.FrequencyHz)!="HOT")return;
+            if(railPending.Count>=128)railPending.Dequeue();
+            var now=DateTimeOffset.UtcNow;
+            railPending.Enqueue(new PacketObservation(now,context.Source,context.Replay,context.FrequencyHz,
+                context.PositionSeconds,"Repeats agree (check unverified)",frame.Unit.ToString(CultureInfo.InvariantCulture),
+                "","","HOT",frame.Summary+RailUnits.ObserveHot(frame.Unit,now),null,frame.Raw,"Railroad HOT",true,SourceKey:context.Key));
         };
     }
 

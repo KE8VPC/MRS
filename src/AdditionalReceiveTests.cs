@@ -32,8 +32,38 @@ internal static class AdditionalReceiveTests
         frames.Clear();
         rail.Feed(ModulateRail(payload,parity^1));
         check(frames.Count==0,"Rail decoder rejects a changed check bit");
-        check(new RailFrame(payload,parity).Summary(true).Contains("meaning unresolved"),
-            "HOT display retains frame type without applying EOT field meanings");
+        check(!new RailFrame(payload,parity).Summary().Contains("HOT"),"EOT summary carries no HOT wording");
+        // HOT fixtures: majority-voted messages from the owner's Dec 14 captures (RESEARCH-HOT-2026-12-13.md),
+        // bits in received order. Units 64197, 3205 and 4642 matched the EOT frames heard on 457.9375 in the same clips.
+        var hotFixtures=new (string Bits,int Unit,string Command)[]{
+            ("1100010100011010111110101010101001010111100001101100110100000001",64197,"101010101"),
+            ("1100010100001001100000101010101100110110010010111010000011101011",3205,"101010101"),
+            ("1100001000100010010000101010101011101010101000011100100011110001",4642,"101010101"),
+            ("1100000100100101010110101010100111101101010001001110100011010101",54564,"101010100")};
+        foreach(var f in hotFixtures)
+        {
+            var hotRail=new RailDecoder();var hots=new List<HotFrame>();int eotHits=0;hotRail.Hot+=hots.Add;hotRail.Frame+=_=>eotHits++;
+            var hotAudio=ModulateHot(f.Bits,f.Bits,f.Bits);
+            for(int n=0;n<hotAudio.Length;n+=293)hotRail.Feed(hotAudio.AsSpan(n,Math.Min(293,hotAudio.Length-n)));
+            check(hots.Count==1&&hots[0].Unit==f.Unit&&hots[0].Header=="11000"&&hots[0].Command==f.Command&&hots[0].Raw==f.Bits&&hots[0].Agreement==64&&eotHits==0,
+                $"HOT framing decodes addressed EOT unit {f.Unit} once from 24-bit sync and three 64-bit copies");
+        }
+        string Flip(string bits,params int[] at){var c=bits.ToCharArray();foreach(int i in at)c[i]=c[i]=='1'?'0':'1';return new(c);}
+        string clean=hotFixtures[0].Bits;
+        var noisy=new RailDecoder();var noisyHots=new List<HotFrame>();noisy.Hot+=noisyHots.Add;
+        noisy.Feed(ModulateHot(Flip(clean,7,40),clean,Flip(clean,50,60,61)));
+        check(noisyHots.Count==1&&noisyHots[0].Unit==64197&&noisyHots[0].Raw==clean&&noisyHots[0].Agreement==62,
+            "HOT majority vote repairs scattered bit errors across the three copies");
+        var bad=new RailDecoder();var badHots=new List<HotFrame>();bad.Hot+=badHots.Add;
+        bad.Feed(ModulateHot(Flip(clean,1,2,3,4,5),Flip(clean,10,11,12,13,14),Flip(clean,20,21,22,23,24)));
+        check(badHots.Count==0,"HOT copies that disagree on more than 4 bits are rejected (check bits unsolved)");
+        check(HotFrame.Vote(0,0,~0UL).Agreement==64&&HotFrame.Vote(1,2,4).Agreement==62,"HOT agreement is the best pairwise match");
+        RailUnits.Clear();var t0=new DateTimeOffset(2026,12,14,8,48,0,TimeSpan.Zero);
+        check(RailUnits.ObserveHot(54287,t0).Contains("no EOT 54287 reply heard yet"),"A HOT whose EOT has not answered is labelled as such");
+        check(RailUnits.ObserveEot(54287,t0.AddSeconds(2)).Contains("HOT/EOT exchange"),"An EOT answering its HOT within 10 s is marked as an exchange");
+        check(RailUnits.ObserveEot(3205,t0.AddSeconds(3))=="","An EOT with no recent HOT is not marked as an exchange");
+        check(RailUnits.ObserveHot(54287,t0.AddMinutes(1)).Contains("EOT 54287 last heard 08:48:02Z"),"Later HOTs show when their EOT was last heard");
+        RailUnits.Clear();
 
         var cw = new ConversationCw(700,20,20);
         var decoded = new System.Text.StringBuilder();
@@ -80,6 +110,17 @@ internal static class AdditionalReceiveTests
             "Cellular survey reports no coverage outside the selected band");
     }
 
+    private static double[] ModulateHot(string first,string second,string third)
+    {
+        var text=string.Concat(Enumerable.Repeat("01",120))+"100011110001000100101001"+first+second+third+string.Concat(Enumerable.Repeat("01",40));
+        var output=new List<double>(text.Length*40);double phase=.3;
+        foreach(char b in text)
+        {
+            double increment=2*Math.PI*(b=='1'?1200:1800)/48000;
+            for(int n=0;n<40;n++){output.Add(Math.Sin(phase));phase+=increment;}
+        }
+        return output.ToArray();
+    }
     private static double[] ModulateRail(ulong data,uint check)
     {
         var bits=new List<int>();
