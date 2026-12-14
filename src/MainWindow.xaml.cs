@@ -297,7 +297,7 @@ public partial class MainWindow : Window
         { RtlStatus.Text = "Enter a frequency in " + (SelectedHackRf ? "1–6000 MHz" : SamplingModes.Range(SelectedSamplingMode)) + ". Use a decimal point for MHz."; return; }
         if (!ReferenceEquals(sender, FrequencyManager)) ApplyBandMode((long)Math.Round(mhz * 1000000));
         CaptureOffset offset;
-        try { _=SelectedPpm; offset = ReadCaptureOffset(); if (SelectedHackRf) offset.Center(SelectedChannel((long)Math.Round(mhz * 1000000)), SelectedSampleRate, SelectedGain); }
+        try { _=SelectedPpm; offset = ReadCaptureOffset(); if (SelectedHackRf) offset.Center(SelectedChannel((long)Math.Round(mhz * 1000000)), SelectedSampleRate, SelectedGain); else offset.RtlCenter(SelectedChannel((long)Math.Round(mhz * 1000000)), SelectedSampleRate); }
         catch (Exception ex) { RtlStatus.Text = ex.Message; Log(ex.Message); return; }
         int selectedGain = SelectedGain;
         if (!ReferenceEquals(sender, FrequencyManager) && rfMode && !receiver.IsReplay && device.Index == activeDevice && receiver.SamplingMode == SelectedSamplingMode && SelectedSampleRate == activeRate && selectedGain == activeGain && SelectedPpm == receiver.AppliedPpm && ReceiveDemodulator.Modes[FmMode.SelectedIndex] == tunedMode && receiver.AppliedChannel?.Width == SelectedBandwidth && receiver.AppliedChannel?.Agc == (ChannelAgc.IsChecked == true))
@@ -312,7 +312,7 @@ public partial class MainWindow : Window
             string? identity = ReceiverIdentity.UniqueKey(RtlDevices.Items.Cast<RtlNative.Device>(), device);
             if(!ClaimReceiver(device,identity))return;
             savedReceiverIdentity = identity; recoveryAttempts = 0;
-            if (identity != null && SelectedHackRf) savedCaptureOffsets[identity] = offset;
+            if (identity != null && (SelectedHackRf || SelectedSamplingMode == 0)) savedCaptureOffsets[identity] = offset;
             if (identity != null) savedSampling[identity] = SelectedSamplingMode;
             recoveryPlan = identity == null ? null : new RecoveryPlan(identity, frequency, activeRate, gain, FmMode.SelectedIndex == 1, tunedMode, SelectedBandwidth, ChannelAgc.IsChecked == true, SelectedSamplingMode, SelectedBackend, offset, SelectedPpm);
             if (identity == null) Log("Receiver serial is absent, generic or duplicated. Selection is manual; automatic reconnect is unavailable for this receiver.");

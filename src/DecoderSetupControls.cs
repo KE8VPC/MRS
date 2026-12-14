@@ -38,7 +38,7 @@ public partial class MainWindow
             bool applied=rfMode&&receiver.AppliedFrequency>0;
             int rate=applied?receiver.AppliedRate:SelectedSampleRate,gain=applied?receiver.AppliedGain:SelectedGain;
             var channel=applied?receiver.AppliedChannel!:SelectedChannel(target);
-            long center=applied?receiver.AppliedFrequency:target+(SelectedHackRf?ReadCaptureOffset().Hz:0);
+            long center=applied?receiver.AppliedFrequency:target+ReadCaptureOffset().Hz;
             double width=applied?receiver.AppliedBandwidth:SelectedHackRf?HackRfProtocol.CaptureBandwidth(rate,gain):rate;
             var issues=DecoderSetup.Check(p,target,new(center,rate,width,IqSampleFormat.Unsigned8),applied?receiver.Backend:SelectedBackend,gain,channel,applied?receiver.SamplingMode:SelectedSamplingMode);
             if(target<=0)issues=[..issues,"Enter the desired station frequency first."];

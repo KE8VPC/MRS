@@ -12,7 +12,10 @@ internal sealed class SensorPipeline:IDisposable
         internal readonly Channel<byte[]> Input=Channel.CreateBounded<byte[]>(1024);internal readonly CancellationTokenSource Cancel=new();internal Task Work=Task.CompletedTask;internal bool Failed;
     }
     private readonly object gate=new();private Session? active;private int profile;private double margin=8,gain;private bool enabled,disposed;private string state="Off";private long decoded,dropped,bursts;private readonly Queue<SensorResult> results=[];private readonly Queue<(BurstResult Burst,PacketContext Context)> pulse=[];private readonly Queue<string> diagnostics=[];
-    internal string Status{get{lock(gate)return $"{state} · messages {decoded} · bursts {bursts} · dropped {dropped}";}}
+    internal string Status{get{lock(gate)return $"{state} · messages {decoded} · bursts {bursts} · dropped {dropped}"+MeterHint(profile,decoded,bursts);}}
+ // 0.57.0 Round 2.5 (field Dec 13/14: 86-93 meter bursts, 0 readings).
+ internal const int MeterHintBursts=50;
+ internal static string MeterHint(int profile,long decoded,long bursts)=>profile==1&&decoded==0&&bursts>=MeterHintBursts?" · many bursts but no supported meter protocol decoded (may be AMI mesh meters, or the signal is too weak)":"";
     internal string Diagnostics{get{lock(gate)return string.Join("\n",diagnostics);}}
     internal void Start(int value,double thresholdMargin,double decoderGainDb=0){lock(gate){ResetCore();results.Clear();pulse.Clear();decoded=dropped=bursts=0;enabled=true;profile=Math.Clamp(value,0,2);margin=thresholdMargin;gain=Math.Pow(10,Math.Clamp(double.IsFinite(decoderGainDb)?decoderGainDb:0,0,36)/20);state="Waiting for live SDR or I/Q replay";}}
     private void ResetCore(){var old=active;active=null;old?.Input.Writer.TryComplete();old?.Cancel.Cancel();diagnostics.Clear();}

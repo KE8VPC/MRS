@@ -54,13 +54,8 @@ public partial class MainWindow
         BuildRadioBar();
         BuildStatusBar();
 
-        // Only show the HackRF section header when the HackRF family is selected (its content already hides itself).
-        if (HackRfControls.Parent is Expander hackExpander)
-        {
-            void Sync() => hackExpander.Visibility = HackRfControls.Visibility;
-            DependencyPropertyDescriptor.FromProperty(VisibilityProperty, typeof(StackPanel)).AddValueChanged(HackRfControls, (_, _) => Sync());
-            Sync();
-        }
+        // 0.57.0: the "Capture offset / HackRF gain" section stays visible for RTL too (capture offset applies to
+        // both families); only the HackRF gain/filter rows inside it hide themselves.
         ClaudeHint.Attach(RtlDevices, "No receiver selected · click Find", () => RtlDevices.SelectedItem == null);
 
         PreviewKeyDown += ClaudeShortcuts;

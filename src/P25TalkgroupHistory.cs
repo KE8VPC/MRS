@@ -46,6 +46,31 @@ internal sealed class P25TalkgroupHistory
   if(provisional)shown.Add("provisional");
   return string.Join(" · ",shown);
  }
+ // 0.57.0 (UI audit #33): the same DMR site appeared twice in Commercial > Talkgroups, once as "DMR (type unknown)" and
+ // once under its decoded type (e.g. Capacity Plus) with the same provisional colour code / frequency. Rows from the
+ // type-unknown key are folded into the decoded-type key (counts summed, earliest first-seen, label kept).
+ internal const string UnknownDmrType="DMR (type unknown)";
+ private static string? Rest(string system){int i=system.IndexOf(':');return i>0?system[i..]:null;}
+ private static bool KnownDmr(string system)=>!system.StartsWith(UnknownDmrType+":",StringComparison.Ordinal)&&!system.StartsWith("P25",StringComparison.OrdinalIgnoreCase);
+ internal static string ResolveDmrScope(IEnumerable<TalkgroupRecord> rows,string scope)
+ {
+  if(!scope.StartsWith(UnknownDmrType+":",StringComparison.Ordinal))return scope;
+  string rest=scope[UnknownDmrType.Length..];
+  return rows.Select(r=>r.System).FirstOrDefault(s=>KnownDmr(s)&&Rest(s)==rest)??scope;
+ }
+ internal static int MergeDmrTypes(IList<TalkgroupRecord> rows)
+ {
+  int merged=0;
+  foreach(var u in rows.Where(r=>r.System.StartsWith(UnknownDmrType+":",StringComparison.Ordinal)).ToArray())
+  {
+   string rest=u.System[UnknownDmrType.Length..];string? known=rows.Select(r=>r.System).FirstOrDefault(s=>KnownDmr(s)&&Rest(s)==rest);if(known==null)continue;
+   var target=rows.FirstOrDefault(r=>r.System==known&&r.Talkgroup==u.Talkgroup);
+   if(target==null){u.System=known;u.Key=known+":"+u.Talkgroup;}
+   else{target.Count=target.Count>long.MaxValue-u.Count?long.MaxValue:target.Count+u.Count;if(u.Seen>target.Seen)target.Seen=u.Seen;target.FirstSeen=Earliest(target.FirstSeen,u.FirstSeen);if(target.Label.Length==0)target.Label=u.Label;rows.Remove(u);}
+   merged++;
+  }
+  return merged;
+ }
  private static bool Conflicts(P25Identity a,P25Identity b)=>a.Wacn.HasValue&&b.Wacn.HasValue&&a.Wacn!=b.Wacn||a.SystemId.HasValue&&b.SystemId.HasValue&&a.SystemId!=b.SystemId||a.RfssId.HasValue&&b.RfssId.HasValue&&a.RfssId!=b.RfssId||a.SiteId.HasValue&&b.SiteId.HasValue&&a.SiteId!=b.SiteId;
  internal bool Observe(IList<TalkgroupRecord> rows,PacketObservation p)
  {

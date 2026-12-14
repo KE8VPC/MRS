@@ -37,3 +37,9 @@ The DMR carrier map editor has an optional CC column (decimal 0–15). A blank v
 CSV carrier maps optionally include color_code. Older files without that column remain compatible. Import retains the supplied code while keeping the map unconfirmed; saving/reloading preserves it. Known control-carrier codes are checked against received control observations, including tentative-following mode. Expected network/site checks remain separate.
 
 For Capacity Plus, rest-channel movement can require a hardware retune on the control SDR. If the mapped new rest carrier falls outside its usable capture, enable Allow hardware retunes outside capture on that control profile when you want it to make those receive-only retunes. A dedicated voice SDR does not remove this control/rest capture limit. Keep the map verified; unsupported or missing mappings remain unresolved.
+
+## Tab summaries (moved from the Trunk following tabs in 0.57.0)
+
+**P25 > Trunk following:** P25 Phase I C4FM control and clear group voice. P25 profiles, filters, talkgroups, assignments and history are independent of Commercial. Use Receivers to assign dedicated voice SDRs; simultaneous flows on one control capture must both fit its usable bandwidth. Encrypted/unknown-identity audio stays muted.
+
+**Commercial > Trunk following (DMR):** DMR mapped group following: Capacity Plus, Connect Plus and Tier III. Commercial profiles, filters, talkgroups, assignments and history are independent of P25. Carrier maps require independent verification; unconfirmed mappings remain tentative. No LTR/NXDN/private/data/absolute-MBC trunk following.

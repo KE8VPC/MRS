@@ -6,7 +6,7 @@ public partial class MainWindow
     private Dictionary<string, CaptureOffset> savedCaptureOffsets = new();
     private CaptureOffset ReadCaptureOffset()
     {
-        if (!SelectedHackRf) return new(false);
+        if (!SelectedHackRf && SelectedSamplingMode != 0) return new(false);
         if (!int.TryParse(CaptureOffsetKhz.Text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int khz) || khz < -5000 || khz > 5000)
             throw new System.IO.IOException("Enter an offset from -5000 to +5000 kHz.");
         return new(CaptureOffsetEnabled.IsChecked == true, khz);
@@ -14,7 +14,7 @@ public partial class MainWindow
     private void RestoreCaptureOffset()
     {
         string? key = RtlDevices.SelectedItem is RtlNative.Device device ? ReceiverIdentity.UniqueKey(RtlDevices.Items.Cast<RtlNative.Device>(), device) : null;
-        var offset = key != null && savedCaptureOffsets.TryGetValue(key, out var saved) ? saved : new CaptureOffset();
+        var offset = key != null && savedCaptureOffsets.TryGetValue(key, out var saved) ? saved : SelectedHackRf ? new CaptureOffset() : new CaptureOffset(false, CaptureOffsetRtl.DefaultKhz);
         CaptureOffsetEnabled.IsChecked = offset.Enabled; CaptureOffsetKhz.Text = offset.Khz.ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
     private bool SelectedHackRf => ReceiverFamily.SelectedIndex == 1;

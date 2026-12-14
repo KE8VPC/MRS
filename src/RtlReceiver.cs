@@ -72,6 +72,13 @@ internal sealed class RtlReceiver : IDisposable
     private sealed record CaptureTune(long Center, ChannelSettings Channel);
     private CaptureTune? pendingCaptureTune;
     internal CaptureOffset Offset { get; private set; } = new(false);
+    private long CaptureCenter(ChannelSettings channel, int rate, int gain)
+    {
+        if (IsHackRf) return Offset.Center(channel, rate, gain);
+        long center = Offset.RtlCenter(channel, rate);
+        if (!CanTune(center)) throw new IOException("Listening frequency plus capture offset is outside the RTL tuning range. Adjust or disable the offset.");
+        return center;
+    }
     internal ChannelSettings? AppliedChannel { get; private set; }
     internal int AppliedGain { get; private set; } = -1000;
     internal int RequestedGain { get; private set; } = -1000;
@@ -87,7 +94,7 @@ internal sealed class RtlReceiver : IDisposable
     }
     internal Task SetRate(int rate)
     {
-        if (IsHackRf && AppliedChannel is {} channel) Offset.Center(channel, rate, RequestedGain);
+        if (AppliedChannel is {} channel) CaptureCenter(channel, rate, RequestedGain);
         return SendControl("RATE", rate);
     }
     internal Task SetGain(int gain)
@@ -121,7 +128,7 @@ internal sealed class RtlReceiver : IDisposable
         if (!CanTune(frequency)) throw new ArgumentOutOfRangeException(nameof(frequency));
         var channel = listeningChannel ?? (AppliedChannel ?? throw new IOException("Wait for receiver data before tuning.")) with { Frequency = frequency };
         channel.Validate();
-        if (IsHackRf) frequency = Offset.Center(channel, AppliedRate, RequestedGain);
+        frequency = CaptureCenter(channel, AppliedRate, RequestedGain);
         var targetWorker = process ?? throw new IOException("Receiver is not running.");
         await commandLock.WaitAsync().ConfigureAwait(false);
         try
@@ -176,7 +183,7 @@ internal sealed class RtlReceiver : IDisposable
         Stop();
         if (backend is not ("RTL" or "HackRF")) throw new ArgumentException("Unknown receiver backend.");
         Backend = backend; _ = FrequencyCalibration.HardwareHz(frequency,ppm); AppliedPpm=ppm; SamplingMode = samplingMode;
-        Offset = IsHackRf ? captureOffset ?? new CaptureOffset(false) : new CaptureOffset(false);
+        Offset = IsHackRf || samplingMode == 0 ? captureOffset ?? new CaptureOffset(false) : new CaptureOffset(false);
         pendingCaptureTune = null;
         stopping = false;
         if (!Rates.Contains(sampleRate) || !CanTune(frequency) || IsHackRf && samplingMode != 0) throw new ArgumentOutOfRangeException(nameof(sampleRate));
@@ -185,7 +192,7 @@ internal sealed class RtlReceiver : IDisposable
         SamplingMode = samplingMode; if (samplingMode != 0) gain = -1000;
         requestedRate = sampleRate; requestedGain = gain;
         var initialChannel = new ChannelSettings(frequency, mode ?? (wide ? "WFM" : "NFM"), bandwidth, agc); initialChannel.Validate();
-        if (IsHackRf) frequency = Offset.Center(initialChannel, sampleRate, gain);
+        frequency = CaptureCenter(initialChannel, sampleRate, gain);
         Interlocked.Exchange(ref requestedFrequency, frequency);
         desiredChannel = initialChannel;
         var worker = IsHackRf ? Launch(fixture ? "--hackrf-fixture" : "--hackrf-worker", index.ToString(), frequency.ToString(), gain.ToString(), sampleRate.ToString(), identity == null ? "" : Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(identity)), fixtureSeconds.ToString(), ppm.ToString(System.Globalization.CultureInfo.InvariantCulture)) : fixture ? Launch("--rtl-fixture", sampleRate.ToString(), fixtureSeconds.ToString(), gain.ToString(), samplingMode.ToString(), frequency.ToString()) : Launch("--rtl-worker", index.ToString(), frequency.ToString(), gain.ToString(), sampleRate.ToString(), identity == null ? "" : Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(identity)), samplingMode.ToString(), ppm.ToString(System.Globalization.CultureInfo.InvariantCulture));
