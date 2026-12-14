@@ -35,6 +35,11 @@ public partial class MainWindow
  }
  // Voice receivers in this control's group that could take an assignment (shared by the P25 and DMR status lines).
  private int FleetReadyCount()=>FleetWindows().Count(w=>w!=this&&w.fleetProfile.Role=="Trunk voice"&&w.fleetProfile.Group==fleetProfile.Group&&w.rfMode&&!w.receiver.IsReplay&&!w.fleetPaused);
+ // 0.57.0 (field Dec 14, Cap+ CC 6): one talkgroup conversation alternated slot 1 / slot 2 from one transmission to the
+ // next. The voice receiver held the old slot until its hang timer ran out and missed the start of each reply. A newer
+ // grant for the same talkgroup on another slot or channel now moves the held voice receiver straight away.
+ internal static bool MovedTalkgroup(TrunkCall? held,TrunkCall call)=>held!=null&&held.Protocol==call.Protocol&&held.Talkgroup==call.Talkgroup&&(held.Hz!=call.Hz||held.Slot!=call.Slot)&&call.First>held.First;
+ private static string MovedReason(TrunkCall call)=>call.Protocol=="P25"?$"Talkgroup moved to {call.Hz/1e6:F6} MHz":$"Talkgroup moved to slot {call.Slot} on {call.Hz/1e6:F6} MHz";
  private bool FleetControlActive=>fleetProfile?.Role=="Trunk control"&&fleetProfile.Group.Length>0&&trunkRadio.Running&&fleetOwner==null;
  private void TickFleet()
  {
@@ -52,6 +57,6 @@ public partial class MainWindow
   // Take the available-call snapshot after retiring released leases. A prior
   // snapshot can still contain the just-ended call and immediately redispatch it.
   TrunkCall[] calls;lock(trunkRadio.Sync)calls=trunkRadio.Model.AvailableCalls(now);
-  var assigned=fleetLeases.Values.ToHashSet();foreach(var call in calls){string key=CallKey(call);if(assigned.Contains(key))continue;var target=FleetWindows().Where(w=>w!=this&&w.fleetProfile.Role=="Trunk voice"&&w.fleetProfile.Group==fleetProfile.Group&&w.fleetOwner==null&&w.dmrFleetOwner==null&&!w.dmrFleetVoiceBusy&&!w.fleetVoiceBusy&&!w.fleetPaused&&w.rfMode&&!w.lcnSurvey.Running&&!w.surveyTuneBusy&&w.surveyCampOwner==null&&!w.receiver.IsReplay&&!w.trunkRadio.Running&&!w.dmrTrunkRadio.Running&&w.receiver.SamplingMode==0&&w.receiver.CanTune(call.Hz)&&w.receiver.AppliedBandwidth>=(call.Protocol=="P25"?16000:12500)).OrderBy(w=>w.fleetProfile.Priority).ThenBy(w=>w.workspaceSlot).FirstOrDefault();if(target==null)continue;fleetLeases[target]=key;assigned.Add(key);_=target.BeginFleetVoice(this,call);}
+  var assigned=fleetLeases.Values.ToHashSet();foreach(var call in calls){string key=CallKey(call);if(assigned.Contains(key))continue;if(fleetLeases.Keys.FirstOrDefault(w=>MovedTalkgroup(w.fleetCall,call)&&!w.fleetVoiceBusy) is {} moved){assigned.Remove(fleetLeases[moved]);moved.EndFleetVoice(MovedReason(call),true);fleetLeases.Remove(moved);}var target=FleetWindows().Where(w=>w!=this&&w.fleetProfile.Role=="Trunk voice"&&w.fleetProfile.Group==fleetProfile.Group&&w.fleetOwner==null&&w.dmrFleetOwner==null&&!w.dmrFleetVoiceBusy&&!w.fleetVoiceBusy&&!w.fleetPaused&&w.rfMode&&!w.lcnSurvey.Running&&!w.surveyTuneBusy&&w.surveyCampOwner==null&&!w.receiver.IsReplay&&!w.trunkRadio.Running&&!w.dmrTrunkRadio.Running&&w.receiver.SamplingMode==0&&w.receiver.CanTune(call.Hz)&&w.receiver.AppliedBandwidth>=(call.Protocol=="P25"?16000:12500)).OrderBy(w=>w.fleetProfile.Priority).ThenBy(w=>w.workspaceSlot).FirstOrDefault();if(target==null)continue;fleetLeases[target]=key;assigned.Add(key);_=target.BeginFleetVoice(this,call);}
  }
 }

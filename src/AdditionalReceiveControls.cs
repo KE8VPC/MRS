@@ -32,6 +32,9 @@ public partial class MainWindow
     private readonly DataGrid railMovements = new() { AutoGenerateColumns=false, IsReadOnly=true, CanUserAddRows=false, MaxHeight=180,
         Background=Brushes.White, Foreground=Brushes.Black };
     private int railMovementsVersion = -1;
+    // 0.57.0 (field Dec 14): counters survive decoder resets (retune, replay gap, source change); the status line no longer
+    // falls back to the idle hint while decoding is on.
+    private long railValidTotal, railCorrectedTotal, railHotTotal, railFailedTotal;
     private const string RailIdle = "NFM · tune the applicable channel, then enable railroad decoding";
     private readonly ComboBox surveyBand = new() { Width=260, ItemsSource=CellularActivity.Bands, SelectedIndex=0 };
     private readonly TextBox surveyMargin = new() { Text="8", Width=56 };
@@ -232,6 +235,7 @@ public partial class MainWindow
 
     private void NewRailDecoder()
     {
+        railValidTotal+=railReceiver.ValidFrames;railCorrectedTotal+=railReceiver.CorrectedFrames;railHotTotal+=railReceiver.HotFrames;railFailedTotal+=railReceiver.FailedChecks;
         railReceiver=new RailDecoder{KnownUnit=unit=>RailUnits.Known(unit,DateTimeOffset.UtcNow)};
         // EOT frames are only meaningful on 457.9375 and HOT frames on 452.9375; the other framing is ignored per channel.
         railReceiver.Frame+=frame=>{
@@ -323,7 +327,7 @@ public partial class MainWindow
         lock(receiveModeSync)
         {
             packets=railPending.ToArray();railPending.Clear();
-            railCounts=railEnabled&&railContext is {} rc?$"{RailProfile(rc.FrequencyHz)} · EOT valid {railReceiver.ValidFrames} · corrected {railReceiver.CorrectedFrames} · HOT {railReceiver.HotFrames} · sync hits failing check {railReceiver.FailedChecks} (noise included)":RailIdle;
+            railCounts=!railEnabled?RailIdle:$"{(railContext is {} rc&&RailProfile(rc.FrequencyHz) is string mode?mode:"Decode on · tune 452.9375 (HOT) or 457.9375 (EOT), NFM")} · EOT valid {railValidTotal+railReceiver.ValidFrames} · corrected {railCorrectedTotal+railReceiver.CorrectedFrames} · HOT {railHotTotal+railReceiver.HotFrames} · sync hits failing check {railFailedTotal+railReceiver.FailedChecks} (noise included)";
             text=cwPending.ToString();cwPending.Clear();
             cwRunning=conversationCw!=null;faxRunning=weatherFax!=null;
         }

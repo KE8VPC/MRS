@@ -291,21 +291,32 @@ internal sealed class FrequencyDigits : Border
             };
             digits.Children.Add(cell); cells.Add((cell, place));
         }
-        MouseLeftButtonDown += (_, e) => { if (e.ClickCount == 2) { e.Handled = true; BeginEdit(); } else Focus(); };
+        // 0.57.0 (field Dec 14): a triple-click never opened the editor, and clicking Apply after typing threw the typed
+        // value away. Now 2+ clicks open it, typing a digit on the focused display opens it, and leaving the box with a
+        // valid new value tunes it (Escape still cancels).
+        MouseLeftButtonDown += (_, e) => { if (e.ClickCount >= 2) { e.Handled = true; BeginEdit(); } else Focus(); };
+        PreviewTextInput += (_, e) => { if (IsEditing || e.Text.Length != 1 || !(char.IsDigit(e.Text[0]) || e.Text == ".")) return; e.Handled = true; BeginEdit(); editor.Text = e.Text; editor.CaretIndex = editor.Text.Length; };
         editor.KeyDown += (_, e) =>
         {
-            if (e.Key == Key.Escape) { e.Handled = true; EndEdit(); }
+            if (e.Key == Key.Escape) { e.Handled = true; cancelled = true; EndEdit(); }
             else if (e.Key == Key.Enter)
             {
                 e.Handled = true;
-                if (decimal.TryParse(editor.Text.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var mhz) && mhz > 0 && mhz < 10000 && decimal.Truncate(mhz * 1000000m) == mhz * 1000000m)
-                { long hz = (long)(mhz * 1000000m); EndEdit(); Value = hz; Entered?.Invoke(hz); }
+                if (TryRead(out long hz)) { EndEdit(); Value = hz; Entered?.Invoke(hz); }
                 else { editor.BorderBrush = ClaudeTheme.Hex("#E5737A"); editor.ToolTip = "Enter MHz with a decimal point and up to six decimals, e.g. 146.52"; }
             }
         };
-        editor.LostKeyboardFocus += (_, _) => EndEdit();
+        editor.LostKeyboardFocus += (_, _) => { if (IsEditing && !cancelled && TryRead(out long hz) && hz != Value) { EndEdit(); Value = hz; Entered?.Invoke(hz); } else EndEdit(); };
         Value = 0;
     }
+    private bool cancelled;
+    internal static bool TryParseMHz(string text, out long hz)
+    {
+        hz = 0;
+        if (!decimal.TryParse(text.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var mhz) || mhz <= 0 || mhz >= 10000 || decimal.Truncate(mhz * 1000000m) != mhz * 1000000m) return false;
+        hz = (long)(mhz * 1000000m); return true;
+    }
+    private bool TryRead(out long hz) => TryParseMHz(editor.Text, out hz);
     private static TextBlock Separator(double opacity) => new() { Text = ".", FontFamily = new FontFamily("Consolas"), FontSize = 28, Foreground = ClaudeTheme.Hex("#66DEBA"), Opacity = opacity, Margin = new Thickness(-3, 0, -3, 0) };
     private void Render()
     {
@@ -321,7 +332,7 @@ internal sealed class FrequencyDigits : Border
     internal void BeginEdit()
     {
         editor.Text = (Value / 1000000m).ToString("0.000000", CultureInfo.InvariantCulture);
-        editor.ClearValue(Control.BorderBrushProperty); editor.ToolTip = null;
+        editor.ClearValue(Control.BorderBrushProperty); editor.ToolTip = null; cancelled = false;
         digits.Visibility = Visibility.Hidden; editor.Visibility = Visibility.Visible;
         editor.Focus(); editor.SelectAll();
     }

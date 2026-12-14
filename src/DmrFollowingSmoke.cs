@@ -31,9 +31,26 @@ public partial class MainWindow
     voice.dmrFleetAssigned=DateTimeOffset.UtcNow.AddSeconds(-dmrTrunkRadio.Model.MaximumSeconds-1);TickDmrFleet();if(voice.dmrFleetOwner!=null)throw new IOException("Maximum timer immediately redispatched the retired cached grant in the same tick");
     Observe();TickDmrFleet();await Wait(()=>voice.dmrFleetOwner==this&&!voice.dmrFleetVoiceBusy);
     dmrTrunkIgnore.Text=group.ToString();ApplyDmrTrunkRules();TickDmrFleet();if(voice.dmrFleetOwner!=null||!voice.dmrTrunkDiscoveries.Any(e=>e.Kind=="Released"&&e.Detail.Contains("filter")))throw new IOException("Changed control filters did not release an already assigned voice call");
-    dmrTrunkIgnore.Clear();ApplyDmrTrunkRules();Observe();TickDmrFleet();await Wait(()=>voice.dmrFleetOwner==this&&!voice.dmrFleetVoiceBusy);passed++;
+    dmrTrunkIgnore.Clear();ApplyDmrTrunkRules();Observe();TickDmrFleet();await Wait(()=>voice.dmrFleetOwner==this&&!voice.dmrFleetVoiceBusy);
+    if(protocol=="Capacity Plus"){await Task.Delay(30);lock(dmrTrunkRadio.Sync){var t=DateTimeOffset.UtcNow;dmrTrunkRadio.Model.ObserveCap(new(1,[new(3,group)]),profile.ControlHz,t);dmrTrunkRadio.Model.ObserveCap(new(1,[new(3,group)]),profile.ControlHz,t.AddMilliseconds(100));}TickDmrFleet();await Wait(()=>voice.dmrFleetOwner==this&&!voice.dmrFleetVoiceBusy&&voice.dmrFleetCall?.Slot==1);if(!voice.dmrTrunkDiscoveries.Any(e=>e.Kind=="Released"&&e.Detail.Contains("moved to slot 1")))throw new IOException("Cap+ talkgroup slot change did not move the held voice receiver");}
+    passed++;
    }
+   // 0.57.0: field report (Dec 14) - "Stop / return" on a running DMR control did nothing. Check that the button is
+   // the element actually under the mouse and that pressing it stops following and releases the voice receiver.
+   SelectWorkspace(dmrTrunkFollowingTab!);UpdateLayout();
+   var stopButton=FindStop(dmrTrunkSetup!)??throw new IOException("DMR Stop / return button not found");
+   var centre=stopButton.TranslatePoint(new Point(stopButton.ActualWidth/2,stopButton.ActualHeight/2),this);
+   DependencyObject? hit=VisualTreeHelper.HitTest(this,centre)?.VisualHit;var under=hit;while(under!=null&&under!=stopButton)under=VisualTreeHelper.GetParent(under);
+   if(under!=stopButton)throw new IOException("DMR Stop / return is covered by "+(hit?.GetType().Name??"nothing")+" at "+centre);
+   stopButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));TickDmrFleet();
+   if(dmrTrunkRadio.Running||voice.dmrFleetOwner!=null)throw new IOException("DMR Stop / return did not stop following and release the voice receiver");
    File.WriteAllText(Path.Combine(AppContext.BaseDirectory,"dmr-follow-ui.txt"),$"PASS: {passed} synthetic mapped DMR protocol profiles; save/reload color codes, repeated-grant dispatch, slot/CC history, release, fresh-grant renewal and dedicated pause/resume controls. No AMBE/RF voice acceptance.");
   }finally{StopDmrTrunk(false);if(voice!=null&&!voice.closing)voice.Close();fleetProfile=original;ReflectFleet();}
+ }
+ private static Button? FindStop(DependencyObject root)
+ {
+  if(root is Button b&&b.Content?.ToString()=="Stop / return")return b;
+  foreach(var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())if(FindStop(child) is {} found)return found;
+  return null;
  }
 }
