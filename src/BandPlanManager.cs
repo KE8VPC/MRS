@@ -39,7 +39,7 @@ internal sealed class BandPlanEditor:Window
 public partial class MainWindow
 {
 
-    private void ShowBandManager(){SelectWorkspace(DisplayTab);DisplayControls.ShowBandplans();}
+    private void ShowBandManager(){if(bandplansTab!=null)SelectWorkspace(bandplansTab);DisplayControls.ShowBandplans();}
     private void AddBandManagerActions(Panel actions)
     {
         var selected=new ComboBox{Width=210,Margin=new Thickness(0,0,8,6),ToolTip="Plan to edit, duplicate, export or delete"};actions.Children.Add(selected);

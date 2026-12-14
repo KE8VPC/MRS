@@ -35,7 +35,7 @@ public partial class MainWindow
         {
             SampleRateBox.Items.Clear();
             foreach (int rate in SelectedRates)
-                SampleRateBox.Items.Add(new ComboBoxItem { Tag = rate, Content = SelectedHackRf ? $"{rate / 1000000.0:0.0} MS/s" + (rate == 2400000 ? " · reduced-rate experiment" : rate >= 19200000 ? " · high CPU / USB load" : " · recommended") : rate == 3200000 ? "3.2 MS/s · 3.2 MHz span (experimental)" : $"{rate / 1000.0:0.###} kS/s · {rate / 1000.0:0.###} kHz span" });
+                SampleRateBox.Items.Add(new ComboBoxItem { Tag = rate, Content = rate >= 1000000 ? $"{rate/1000000.0:0.###} MS/s" : $"{rate/1000.0:0.###} kS/s", ToolTip = SelectedHackRf ? (rate == 2400000 ? "Reduced-rate experiment; usable hardware bandwidth may be limited to 1.75 MHz." : rate >= 19200000 ? "High CPU / USB load" : "Recommended HackRF rate") : "Capture rate and span; 3.2 MS/s is experimental" });
             ReflectRate(preferred == 0 ? (SelectedHackRf ? 9600000 : 240000) : preferred);
         }
         finally { updatingControls = previous; }

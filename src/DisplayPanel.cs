@@ -26,6 +26,7 @@ public sealed class DisplayPanel : UserControl
     private sealed record SpanChoice(double Hz, string Label) { public override string ToString() => Label; }
     internal void SetCaptureSpan(double span) { captureSpan = span; Reflect(settings); }
     internal void SelectViewSpan(double hz) => Publish(settings with { Zoom = Math.Clamp(captureSpan / hz, 1, 4096) });
+    internal UIElement TakeBandplanControls(){if(bandplans.Parent is Panel parent)parent.Children.Remove(bandplans);bandplans.IsExpanded=true;return bandplans;}
     internal void ShowBandplans() { bandplans.IsExpanded = true; bandplans.BringIntoView(); }
     private void RefreshBandwidth(DisplaySettings value)
     {
@@ -48,7 +49,7 @@ public sealed class DisplayPanel : UserControl
     {
         var body = new StackPanel { Margin = new Thickness(8) };
         Content = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        ToolTip = "Display only: nothing here retunes the receiver or changes audio.";
+
         Expander Box(string title, Panel content, Thickness margin) => new() { IsExpanded = true, Header = title, Foreground = Brushes.White, Content = content, Margin = margin };
         StackPanel Group(string title) { var stack = new StackPanel(); body.Children.Add(Box(title, stack, new Thickness(0, 10, 0, 0))); return stack; }
         WrapPanel Row(Panel parent) { var row = new WrapPanel(); parent.Children.Add(row); return row; }
@@ -80,6 +81,7 @@ public sealed class DisplayPanel : UserControl
             }
             box.KeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Enter) { Commit(); e.Handled = true; } };
             box.LostKeyboardFocus += (_, _) => Commit();
+            box.PreviewMouseWheel += (_, e) => { if(!box.IsKeyboardFocused)return; if(double.TryParse(box.Text,NumberStyles.Float,CultureInfo.InvariantCulture,out double v)){box.Text=Math.Clamp(v+(e.Delta>0?step:-step),min,max).ToString("0.##",CultureInfo.InvariantCulture);Commit();e.Handled=true;} };
         }
         CheckBox Check(Panel panel, string title, Func<DisplaySettings, bool> get, Func<DisplaySettings, bool, DisplaySettings> set, string tip = "")
         {
@@ -124,7 +126,7 @@ public sealed class DisplayPanel : UserControl
         Number(manualSpectrum, "Top", "dB", -100, 40, 1, s => s.SpectrumTop, (s, v) => s with { SpectrumTop = v });
         Number(manualSpectrum, "Range", "dB", 20, 140, 1, s => s.SpectrumRange, (s, v) => s with { SpectrumRange = v });
         refresh.Add(s => manualSpectrum.Visibility = s.AutoSpectrum ? Visibility.Collapsed : Visibility.Visible);
-        var waterRow = Row(level);
+        var waterRow = spectrumRow;
         Check(waterRow, "Auto waterfall", s => s.AutoWater, (s, v) => s with { AutoWater = v });
         var manualWater = new WrapPanel(); waterRow.Children.Add(manualWater);
         Number(manualWater, "Floor", "dB", -140, 10, 1, s => s.WaterLow, (s, v) => s with { WaterLow = v });

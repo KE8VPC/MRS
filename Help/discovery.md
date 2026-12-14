@@ -12,7 +12,7 @@ Edit presets opens your own persistent table. Use Protocol APRS, Local, FT8, FT4
 
 ## Add reference channels to Frequency Manager
 
-Open Analysis > Bandplans > Add reference channels to frequencies. Choose a channels.csv file from the working reference folder. Select desired rows (Ctrl/Shift for multiple); candidate/unverified rows start unselected. Add selected creates a service/reference folder. Existing matching frequency, mode and protocol entries are preserved, including labels. An unsupported/invalid batch is not imported. Undo remains available in Frequency Manager. No data is silently added to the saved station library at startup.
+Open Bandplans > Add reference channels to frequencies. Choose a channels.csv file from the working reference folder. Select desired rows (Ctrl/Shift for multiple); candidate/unverified rows start unselected. Add selected creates a service/reference folder. Existing matching frequency, mode and protocol entries are preserved, including labels. An unsupported/invalid batch is not imported. Undo remains available in Frequency Manager. No data is silently added to the saved station library at startup.
 
 The working bandplan folder receives missing supplied discovery CSVs without replacing existing files. Use Reload CSV after edits. If the app is installed in a read-only folder, choose a writable bandplan directory and use Create missing reference CSVs. Check Help > Bandplans for schemas and editing.
 

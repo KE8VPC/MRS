@@ -16,7 +16,7 @@ Start the SDR in CW, USB or LSB, or start Windows audio or WAV playback. Set the
 
 Start an audio source or tune USB so the fax tones are near 1500 Hz for black and 2300 Hz for white. Select IOC and lines per minute, then click Start image at the beginning of image data. Stop preserves the captured lines. Use Shift pixels and Align to move the horizontal seam, or set Slant ppm and Tone offset Hz before starting the next image. Save PNG saves the aligned image. This preview uses manual start and stop and retains up to 2,400 lines.
 
-Enable **reference/marine-wefax** in **Analysis → Bandplans** for U.S. marine radiofax markers. Markers are at the assigned RF center. The marker details give the USB dial frequency 1.9 kHz lower. For example, tune Boston NMF at 9.108100 MHz USB for its 9.110000 MHz assignment. **Add reference channels to frequencies** imports the USB dial values into **Marine / WEFAX**. Check the [NOAA station schedules](https://ocean.weather.gov/fax_schedules.php) for UTC broadcast times.
+Enable **reference/marine-wefax** in **Bandplans** for U.S. marine radiofax markers. Markers are at the assigned RF center. The marker details give the USB dial frequency 1.9 kHz lower. For example, tune Boston NMF at 9.108100 MHz USB for its 9.110000 MHz assignment. **Add reference channels to frequencies** imports the USB dial values into **Marine / WEFAX**. Check the [NOAA station schedules](https://ocean.weather.gov/fax_schedules.php) for UTC broadcast times.
 
 Reference: [Fldigi WEFAX manual](https://www.w1hkj.org/FldigiHelp/wefax_page.html).
 

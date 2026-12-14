@@ -2,7 +2,7 @@
 Context: Bandplans
 Keywords: import export edit delete custom duplicate spacing color channels.csv bands.csv
 
-Display > Bandplans contains Show bandplans, Show channel markers and Manage bandplans. Analysis > Bandplans lists individual plans and P25 collection options. Per-plan visibility is remembered. Reload CSV applies external file edits.
+The left-panel Bandplans tab (third row) contains strip visibility, channel markers, individual plans and P25 collection options. Expand Plans for the grouped list and Files and tools for imports, exports and the working folder. Per-plan visibility is remembered. Reload CSV applies external file edits.
 
 New creates a custom plan. Import CSV previews channels.csv, bands.csv and/or spacing.csv in an editor. Edit custom plans in the table; add rows at the bottom and Delete selected rows. Save validates the data before applying. Duplicate makes an editable custom copy of supplied/collected data. Export writes CSVs into a chosen folder without overwriting existing files. Delete custom asks for confirmation.
 

@@ -44,7 +44,7 @@ public partial class MainWindow : Window
         InitializeSensors();
         InitializeHackRfControls(); SampleRateBox.Items.Clear();
         foreach (int rate in ReceiverCapabilities.Rtl.SampleRates)
-            SampleRateBox.Items.Add(new ComboBoxItem { Content = rate == 3200000 ? "3.2 MS/s · 3.2 MHz span (experimental)" : $"{rate / 1000.0:0.###} kS/s · {rate / 1000.0:0.###} kHz span", Tag = rate });
+            SampleRateBox.Items.Add(new ComboBoxItem { Content = rate>=1000000?$"{rate/1000000.0:0.###} MS/s":$"{rate/1000.0:0.###} kS/s", ToolTip = rate==3200000?"Experimental 3.2 MS/s capture":"Receiver sample rate and capture span", Tag = rate });
         SampleRateBox.SelectedIndex = 0;
         PopulateBandwidth();
         if (diagnostic) dataFolder = diagnosticRoot ?? Path.Combine(AppContext.BaseDirectory, "smoke-profile", Guid.NewGuid().ToString("N"));
@@ -529,6 +529,9 @@ public partial class MainWindow : Window
         editorEncoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(editorImage));
         using (var stream = File.Create(Path.Combine(Path.GetDirectoryName(path)!, "ui-editor-smoke.png"))) editorEncoder.Save(stream);
         editor.Close();
+        ShowBandManager();UpdateLayout();
+        if(bandplansTab==null||SidebarTabs.Items.IndexOf(bandplansTab)!=6||SidebarTabs.SelectedItem!=bandplansTab||DisplayControls.BandManagerHost.ActualWidth<100)throw new IOException("Bandplans third-row navigation/layout failed");
+        Capture("ui-bandplans.png");
         SidebarTabs.SelectedItem = DisplayTab;
         foreach (string themeName in new[] { "Dark", "Light", "High contrast", "Amber", "Hot signals" })
         {

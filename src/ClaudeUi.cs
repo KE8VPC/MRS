@@ -120,7 +120,7 @@ public partial class MainWindow
         AutomationProperties.SetName(volume, "Monitor volume");
         volume.SetBinding(RangeBase.ValueProperty, new Binding(nameof(Slider.Value)) { Source = VolumeSlider, Mode = BindingMode.TwoWay });
         SliderWheel.Enable(volume, .01, requireFocus: false);
-        foreach (UIElement element in new UIElement[] { squelch, ClaudeCaption("Sql"), volume, ClaudeCaption("Vol") }) { DockPanel.SetDock(element, Dock.Right); bar.Children.Add(element); }
+        foreach (UIElement element in new UIElement[] { squelch, ClaudeCaption("Audio sql"), volume, ClaudeCaption("Vol") }) { DockPanel.SetDock(element, Dock.Right); bar.Children.Add(element); }
 
         HeaderPanel.Children.Insert(1, host);
     }
