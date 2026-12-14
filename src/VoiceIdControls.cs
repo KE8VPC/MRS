@@ -11,7 +11,7 @@ public partial class MainWindow
     private void InitializeVoiceIds()
     {
         InitializeDigitalVoice();
-        void Changed(){if(P25Packets.VoiceToggle.IsChecked==true&&trunkRadio.Running)StopTrunk(false);voiceIds.Voice=P25Packets.VoiceToggle.IsChecked==true;voiceIds.Cw=Packets.CwToggle.IsChecked==true;UpdateDataCapture();engine.RetuneBoundary();}
+        void Changed(){if(P25Packets.VoiceToggle.IsChecked==true&&RefuseManualVoiceToggle("P25 voice")){P25Packets.VoiceToggle.IsChecked=false;return;}if(P25Packets.VoiceToggle.IsChecked==true&&trunkRadio.Running)StopTrunk(false);voiceIds.Voice=P25Packets.VoiceToggle.IsChecked==true;voiceIds.Cw=Packets.CwToggle.IsChecked==true;UpdateDataCapture();engine.RetuneBoundary();}
         P25Packets.VoiceToggle.Checked+=(_,_)=>Changed();P25Packets.VoiceToggle.Unchecked+=(_,_)=>Changed();
         Packets.CwToggle.Checked+=(_,_)=>Changed();Packets.CwToggle.Unchecked+=(_,_)=>Changed();
         voiceIds.Audio+=pcm=>engine.FeedStereo(VoiceAudioGain.Apply(pcm,voiceGainDb),true);
