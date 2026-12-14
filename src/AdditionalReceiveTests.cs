@@ -31,7 +31,22 @@ internal static class AdditionalReceiveTests
             "Rail FFSK validates an EOT frame across uneven audio blocks");
         frames.Clear();
         rail.Feed(ModulateRail(payload,parity^1));
-        check(frames.Count==0,"Rail decoder rejects a changed check bit");
+        check(frames.Count==1&&frames[0].Corrected==1&&frames[0].Data==payload&&frames[0].Check==parity&&rail.CorrectedFrames==1,"Rail decoder corrects a changed check bit and marks it corrected");
+        // EOT BCH(63,45) correction fixtures: real frames from the Dec 14 captures (raw Data/Check as shown in MRS).
+        check(RailFrame.SyndromeCount==41727,"EOT BCH syndromes for all 1-3 bit errors are distinct");
+        static bool Fixes(ulong data,uint chk,ulong trueData,uint trueCheck,int bits)=>RailFrame.TryCorrect(data,chk) is {} r&&r.Data==trueData&&r.Check==trueCheck&&r.Corrected==bits;
+        check(Fixes(0x1780597D628D,0x335A7,0x1780597D628F,0x335A7,1)&&Fixes(0x1780597D628F,0x335A6,0x1780597D628F,0x335A7,1),"EOT unit 64197 repeat with one bit error is recovered");
+        check(Fixes(0x1780590652AF,0x3A2BE,0x17805906428F,0x3A2BE,2),"EOT unit 3205 phase that read unit 3237 is corrected back to 3205 (2 bits)");
+        check(Fixes(0x07805609110F,0x3ABDB,0x17805609110F,0x2ABDB,2)&&Fixes(0x07805609110F,0x32BDB,0x17805609110F,0x2ABDB,3),"EOT unit 4642 repeat that failed on every phase is recovered");
+        check(RailFrame.TryCorrect(0x17CC586A920F,0x3770B) is {Unit:54564,Corrected:3,Pressure:88,Motion:1}&&RailFrame.TryCorrect(0x1710586A920F,0x3770B) is {Unit:54564,Corrected:2},"Train C tail report (EOT 54564, every phase failed) is recovered");
+        check(RailFrame.TryCorrect(0x1780597D6280,0x335A7)==null&&RailFrame.TryCorrect(0x074F60216FFF,0x2E4D9)==null,"Frames with four or more errors stay rejected");
+        check(RailFrame.TryCorrect(0x0B4707B573B5,0x3EA32) is {Corrected:3}&&!RailDecoder.Accept(3,1,false)&&RailDecoder.Accept(3,1,true)&&RailDecoder.Accept(2,2,false)&&RailDecoder.Accept(1,1,false),
+            "A noise frame that lands within 3 bits of a codeword is accepted only from two clock phases or for a recently heard unit");
+        var eot64197=RailFrame.TryCorrect(0x1780597D628F,0x335A7)!;
+        check(eot64197.Summary().Contains("Unit 64197 · 89 psig · motion 1 · marker light 1")&&eot64197.Summary().Contains("batt charge raw 0")&&eot64197.Summary().Contains("main batt cond 3")&&!eot64197.Summary().Contains("corrected"),"EOT summary shows the full field set with battery charge as a raw value");
+        check(RailFrame.TryCorrect(0x1780597D628D,0x335A7)!.Summary().EndsWith("corrected (1 bit)"),"Corrected EOT frames say how many bits were repaired");
+        var hopeless=new RailDecoder();var hopelessFrames=new List<RailFrame>();hopeless.Frame+=hopelessFrames.Add;hopeless.Feed(ModulateRail(0x1780597D6280,0x335A7));
+        check(hopelessFrames.Count==0&&hopeless.FailedChecks>0,"An uncorrectable EOT burst is counted, not reported");
         check(!new RailFrame(payload,parity).Summary().Contains("HOT"),"EOT summary carries no HOT wording");
         // HOT fixtures: majority-voted messages from the owner's Dec 14 captures (RESEARCH-HOT-2026-12-13.md),
         // bits in received order. Units 64197, 3205 and 4642 matched the EOT frames heard on 457.9375 in the same clips.
@@ -63,6 +78,14 @@ internal static class AdditionalReceiveTests
         check(RailUnits.ObserveEot(54287,t0.AddSeconds(2)).Contains("HOT/EOT exchange"),"An EOT answering its HOT within 10 s is marked as an exchange");
         check(RailUnits.ObserveEot(3205,t0.AddSeconds(3))=="","An EOT with no recent HOT is not marked as an exchange");
         check(RailUnits.ObserveHot(54287,t0.AddMinutes(1)).Contains("EOT 54287 last heard 08:48:02Z"),"Later HOTs show when their EOT was last heard");
+        RailUnits.Clear();
+        RailUnits.ObserveHot(54547,t0);RailUnits.ObserveHot(3205,t0.AddSeconds(5));RailUnits.ObserveEot(3205,t0.AddSeconds(7),89,1,0);RailUnits.ObserveEot(3205,t0.AddMinutes(3),86,0,2);
+        var moves=RailUnits.Movements();var train=moves.Single(m=>m.Unit==3205);
+        check(moves.Length==2&&train.EotFrames==2&&train.Corrected==1&&train.HotFrames==1&&train.Psig=="86-89"&&train.Moving=="no"&&train.Note=="HOT and EOT"&&train.Duration=="2.9 min"
+            &&moves.Single(m=>m.Unit==54547).Note.StartsWith("HOT addressing this EOT"),"Movements log keeps one row per EOT unit with pressure range, frames and paired HOT");
+        RailUnits.ObserveEot(3205,t0.AddMinutes(20),90,1,0);
+        check(RailUnits.Movements().Count(m=>m.Unit==3205)==2,"A unit heard again after 10 minutes starts a new pass");
+        check(RailUnits.Known(54547,t0.AddMinutes(29))&&!RailUnits.Known(54547,t0.AddMinutes(31))&&!RailUnits.Known(11111,t0),"Recently heard units (EOT or HOT, 30 min) are known for correction acceptance");
         RailUnits.Clear();
 
         var cw = new ConversationCw(700,20,20);

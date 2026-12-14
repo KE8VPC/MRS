@@ -27,6 +27,12 @@ public partial class MainWindow
     private readonly Image faxImage = new() { Stretch=Stretch.None, HorizontalAlignment=HorizontalAlignment.Left,
         VerticalAlignment=VerticalAlignment.Top };
     private readonly PacketPanel railMessages = new();
+    // 0.56.0 Round 1.5 (Claude): railroad counters and the per-train movements log (RailUnits, shared by all receivers).
+    private readonly TextBlock railStatus = ModeStatus();
+    private readonly DataGrid railMovements = new() { AutoGenerateColumns=false, IsReadOnly=true, CanUserAddRows=false, MaxHeight=180,
+        Background=Brushes.White, Foreground=Brushes.Black };
+    private int railMovementsVersion = -1;
+    private const string RailIdle = "NFM · tune the applicable channel, then enable railroad decoding";
     private readonly ComboBox surveyBand = new() { Width=260, ItemsSource=CellularActivity.Bands, SelectedIndex=0 };
     private readonly TextBox surveyMargin = new() { Text="8", Width=56 };
     private readonly TextBox surveyResults = new() { IsReadOnly=true, TextWrapping=TextWrapping.Wrap };
@@ -143,7 +149,7 @@ public partial class MainWindow
 
         railMessages.ConfigureWorkspace("RadioData");
         AddModePage((TabControl)ProfessionalTab.Content,"Railroad",railMessages,out var railTools,out var railHeader);
-        var railStatus=ModeStatus();
+
         railStatus.Text="NFM · tune the applicable channel, then enable railroad decoding";
         railHeader.Children.Add(railStatus);
         var railToggle=new CheckBox{Content="Decode HOT / EOT",Foreground=Brushes.Gainsboro,Margin=new(6)};
@@ -152,6 +158,9 @@ public partial class MainWindow
         railToggle.Unchecked+=(_,_)=>{railEnabled=false;ResetAdditionalReceive(false);UpdateDataCapture();};
         ModeButton(railTools,"Tune HOT 452.9375 MHz",()=>TuneRail(452937500));
         ModeButton(railTools,"Tune EOT 457.9375 MHz",()=>TuneRail(457937500));
+        foreach(var (header,path) in new[]{("EOT unit","Eot"),("First UTC","FirstUtc"),("Last UTC","LastUtc"),("Duration","Duration"),("Frames","Frames"),("psig","Psig"),("Moving","Moving"),("Note","Note")})
+            railMovements.Columns.Add(new DataGridTextColumn{Header=header,Binding=new System.Windows.Data.Binding(path)});
+        railTools.Children.Add(new Expander{Header="Movements (one row per EOT unit per pass)",Foreground=Brushes.Gainsboro,Content=railMovements,IsExpanded=false,Margin=new(6)});
         monitorOrders.Add(new(railMessages.MonitorGrid,Path.Combine(dataFolder,"rail-monitor-order.json")));
 
         AddModePage(AnalysisTabs,"Cellular survey",surveyResults,out var surveyTools,out var surveyHeader);
@@ -207,7 +216,8 @@ public partial class MainWindow
             if(trunkRadio.Running||dmrTrunkRadio.Running||lcnSurvey.Running||surveyTuneBusy)StopAllTrunk();
             StopFolderScan("Folder scan stopped for railroad tuning.");
             StopActivity("Scanner stopped for railroad tuning.");
-            var channel=new ChannelSettings(hz,"NFM",12500);
+            // 10 kHz keeps the 457.925 / 457.950 (and 452.925 / 452.950) neighbours out; 1200-baud FFSK needs about 9.6 kHz.
+            var channel=new ChannelSettings(hz,"NFM",10000);
             if((!receiver.IsHackRf||!receiver.Offset.Enabled)&&channel.Fits(receiver.AppliedFrequency,receiver.AppliedBandwidth))
                 receiver.SetChannel(channel);
             else await receiver.Retune(hz,channel);
@@ -219,15 +229,15 @@ public partial class MainWindow
 
     private void NewRailDecoder()
     {
-        railReceiver=new RailDecoder();
+        railReceiver=new RailDecoder{KnownUnit=unit=>RailUnits.Known(unit,DateTimeOffset.UtcNow)};
         // EOT frames are only meaningful on 457.9375 and HOT frames on 452.9375; the other framing is ignored per channel.
         railReceiver.Frame+=frame=>{
             if(railContext is not {} context || RailProfile(context.FrequencyHz)!="EOT")return;
             if(railPending.Count>=128)railPending.Dequeue();
             int unit=frame.Field(7,17);var now=DateTimeOffset.UtcNow;
             railPending.Enqueue(new PacketObservation(now,context.Source,context.Replay,context.FrequencyHz,
-                context.PositionSeconds,"BCH accepted",unit.ToString(CultureInfo.InvariantCulture),
-                "","","EOT",frame.Summary()+RailUnits.ObserveEot(unit,now),null,frame.Raw,"Railroad EOT",true,SourceKey:context.Key));
+                context.PositionSeconds,frame.Corrected>0?$"BCH corrected ({frame.Corrected} bit{(frame.Corrected==1?"":"s")})":"BCH accepted",unit.ToString(CultureInfo.InvariantCulture),
+                "","","EOT",frame.Summary()+RailUnits.ObserveEot(unit,now,frame.Pressure,frame.Motion,frame.Corrected),null,frame.Raw,"Railroad EOT",true,SourceKey:context.Key));
         };
         railReceiver.Hot+=frame=>{
             if(railContext is not {} context || RailProfile(context.FrequencyHz)!="HOT")return;
@@ -305,15 +315,18 @@ public partial class MainWindow
         TickSstv();
         TickRtty();
         PacketObservation[] packets;
-        string text;
+        string text, railCounts;
         bool cwRunning, faxRunning;
         lock(receiveModeSync)
         {
             packets=railPending.ToArray();railPending.Clear();
+            railCounts=railEnabled&&railContext is {} rc?$"{RailProfile(rc.FrequencyHz)} · EOT valid {railReceiver.ValidFrames} · corrected {railReceiver.CorrectedFrames} · HOT {railReceiver.HotFrames} · sync hits failing check {railReceiver.FailedChecks} (noise included)":RailIdle;
             text=cwPending.ToString();cwPending.Clear();
             cwRunning=conversationCw!=null;faxRunning=weatherFax!=null;
         }
         foreach(var packet in packets)railMessages.Add(packet);
+        if(railStatus.Text!=railCounts)railStatus.Text=railCounts;
+        if(RailUnits.Version!=railMovementsVersion){railMovementsVersion=RailUnits.Version;railMovements.ItemsSource=RailUnits.Movements();}
         if(text.Length>0)
         {
             cwTranscript.AppendText(text);
