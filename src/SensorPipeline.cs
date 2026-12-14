@@ -5,7 +5,7 @@ using System.Threading.Channels;
 namespace MRS;
 internal sealed class SensorPipeline:IDisposable
 {
-    internal static readonly int[] MeterProtocols=[149,154,160,223,228,282,290];
+    internal static readonly int[] MeterProtocols=[149,154,160,223,228,271,272,273,282,290];
     private sealed class Session(IqFrame first,PacketContext context,int profile,double margin,double gain)
     {
         internal readonly IqFrame First=first with{Data=[]};internal readonly PacketContext Context=context;internal readonly int Profile=profile;internal readonly double Margin=margin,Gain=gain;

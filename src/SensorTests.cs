@@ -5,6 +5,8 @@ internal static class SensorTests
 {
     internal static void Run(Action<bool,string> check)
     {
+        check(new[]{271,272,273}.All(SensorPipeline.MeterProtocols.Contains),"Utility profile enables all three bundled Gridstream rate decoders");
+        check(SensorPanel.IsMeter("LandisGyr-Gridstream")&&SensorPanel.IsMeter("SilverSpring-Mesh")&&!SensorPanel.IsMeter("Schrader"),"AMI mesh results are classified as meters instead of unrelated sensors");
         var ctx=new PacketContext("sensor-fixture","Synthetic receiver",true,433920000,12);
         var r=SensorResult.Parse("{\"model\":\"Weather-fixture\",\"id\":42,\"temperature_C\":21.5,\"mic\":\"CHECKSUM\",\"time\":\"@1.25s\"}",ctx)!;
         check(r.Id=="42"&&r.Context.PositionSeconds==13.25&&r.Summary.Contains("21.5")&&r.Integrity.Contains("CHECKSUM"),"Sensor JSON retains identity, measurement, backend check and replay-relative time");
