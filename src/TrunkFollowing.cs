@@ -30,6 +30,11 @@ internal sealed class TrunkFollower(string initialProtocol="P25")
         if(available.TryGetValue(key,out var candidate)&&candidate.Nac==call.Nac&&candidate.ColorCode==call.ColorCode)available.Remove(key);
     }
     internal void AssignExternal(TrunkCall call,string source){var now=DateTimeOffset.UtcNow;if(!Running||Profile.Id!=source||Profile.Protocol!=call.Protocol||ControlHz!=call.Hz)Start(new(source,source,call.Protocol,call.Hz,[]),now);Active=call with{First=now,Seen=now};Status="Following assigned voice from "+source;Log(now,"Assigned",$"{source}: {call.Evidence}",call.Hz,call.Talkgroup,call.Slot,call.ColorCode,call.Radio,call.Nac);}
+    internal void RefreshExternal(TrunkCall grant,DateTimeOffset now)
+    {
+        if(Active is not {} call||call.Protocol!=grant.Protocol||call.Hz!=grant.Hz||call.Talkgroup!=grant.Talkgroup||call.Slot!=grant.Slot||call.Nac!=grant.Nac)return;
+        Active=call with{Seen=grant.Seen>call.Seen&&grant.Seen<=now?grant.Seen:call.Seen,Radio=grant.Radio??call.Radio};
+    }
     private void Offer(TrunkCall call,DateTimeOffset now){if(!AllowsTalkgroup(call.Talkgroup))return;if(candidates.TryGetValue($"skip:{call.Talkgroup}",out var skip)&&now<skip.Seen)return;if(available.Count>500)available.Clear();available[$"{call.Protocol}:{call.Hz}:{call.Slot}:{call.Talkgroup}"]=call;if(Active is {} a){if(a.Talkgroup==call.Talkgroup&&a.Hz==call.Hz&&a.Slot==call.Slot)Active=a with{Seen=now,Radio=call.Radio??a.Radio};return;}Active=call;Status="Following "+call.Protocol;Log(now,"Follow",call.Evidence,call.Hz,call.Talkgroup,call.Slot,call.ColorCode,call.Radio,call.Nac);}
     internal void ObserveP25(PacketObservation p,DateTimeOffset now){if(!Running||Profile.Protocol!="P25"||p.FrequencyHz!=ControlHz||!p.IsValidated||!p.Validation.Contains("CRC valid")||p.P25Identity is not {} id)return;
         if(p25Bound is {} old&&(old.Nac!=id.Nac||old.SystemId.HasValue&&id.SystemId.HasValue&&old.SystemId!=id.SystemId||old.Wacn.HasValue&&id.Wacn.HasValue&&old.Wacn!=id.Wacn||old.SiteId.HasValue&&id.SiteId.HasValue&&old.SiteId!=id.SiteId||old.RfssId.HasValue&&id.RfssId.HasValue&&old.RfssId!=id.RfssId)){ScopeVersion++;Active=null;available.Clear();Log(now,"Scope","Serving identity changed; previous call discarded");}p25Bound=id;

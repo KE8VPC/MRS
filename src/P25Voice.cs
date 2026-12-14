@@ -53,7 +53,7 @@ internal sealed class P25VoiceDecoder:IDisposable
         int[] starts=[0,72,164,256,348,440,532,624,712];
         var metadata=new byte[120];for(int i=0;i<6;i++)Buffer.BlockCopy(unit.Payload,144+i*92,metadata,i*20,20);
         var fields=ImbeVocoder.ReadMetadata(unit.Duid,metadata);
-        if(unit.Duid==10){bool previouslyClear=algorithm==0x80&&samples-authorizedAt<=48000;if(!ApplyMetadata(fields,false)||!previouslyClear)return;}
+        if(unit.Duid==10){if(!ApplyMetadata(fields,false))return;}
         else if(fields==null){algorithm=-1;Status="Link-control FEC failed; voice muted";return;}
         // Service-options encryption bit on standard group/individual voice link control.
         else if(fields[1]==0 && (fields[0]&63) is 0 or 3 && (fields[2]&64)!=0){algorithm=-1;Status="Encrypted service option; voice muted";return;}
