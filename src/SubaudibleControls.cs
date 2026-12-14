@@ -14,6 +14,9 @@ public partial class MainWindow
             subaudibleDecoder.Current is {} signal?$"{signal.Protocol} · {signal.Value}"+(signal.Protocol=="DCS"?" · equivalent N/I names":" · PL tone"):
             "CTCSS / DCS · searching";
         if(enabled && !rfMode)status+=" · audio must retain subaudible frequencies";
+        // 0.57.0 Round 2.2: keep the last tone/code on screen (until cleared or changed) while nothing is decoded now.
+        string memory=ObserveSubaudible(enabled?subaudibleDecoder.Current?.Protocol:null,enabled?subaudibleDecoder.Current?.Value:null);
+        if(subaudibleDecoder.Current==null&&memory.Length>0)status+=" · "+memory;
         Packets.SetSubaudibleStatus(status);SubaudibleLabel.Text=status;
         // CTCSS / DCS means nothing on AM/FM broadcast pages (UI audit #19/#42).
         SubaudiblePanel.Visibility=BroadcastPageSelected?Visibility.Collapsed:Visibility.Visible;

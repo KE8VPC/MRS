@@ -105,7 +105,7 @@ public partial class MainWindow
  private object RemoteState()=>new{
   receiver=fleetProfile.Name,slot=workspaceSlot,running=rfMode,replay=receiver.IsReplay,source=rfMode?receiver.ReceiverName:"",
   frequencyMHz=receiver.AppliedChannel is {} ch?PlanCsv.MHz(ch.Frequency):"",mode=receiver.AppliedChannel?.Mode??tunedMode,bandwidthHz=receiver.AppliedChannel?.Bandwidth,
-  status=RtlStatus.Text,controlledBy=ReceiverController,dmrDecode=Dmr.Enabled,cwId=Packets.CwToggle.IsChecked==true,digitalVoice=digitalMode.SelectedItem?.ToString()??"",
+  status=RtlStatus.Text,subaudible=SubaudibleRemote(),controlledBy=ReceiverController,dmrDecode=Dmr.Enabled,cwId=Packets.CwToggle.IsChecked==true,digitalVoice=digitalMode.SelectedItem?.ToString()??"",
   recordingIq=receiver.IsRecording,
   lcn=new{scope=lcnSurvey.Data.Scope,phase=lcnSurvey.Phase,message=lcnSurvey.Message,summary=lcnSurvey.Summary,camping=lcnSurvey.Camping?surveyCampWindow?.fleetProfile.Name:null,campingFor=surveyCampOwner?.fleetProfile.Name,access=lcnSurvey.Data.Access}};
  private static string Tail(string text,int lines)=>string.Join("\n",text.Replace("\r","").Split('\n',StringSplitOptions.RemoveEmptyEntries).TakeLast(Math.Clamp(lines,1,500)));

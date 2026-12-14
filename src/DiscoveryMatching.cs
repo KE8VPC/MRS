@@ -55,7 +55,7 @@ public sealed partial class FrequencyLibrary
  internal (int Added,int Updated) SaveSiteChannels(IEnumerable<SiteChannelData> data,bool forceNew=false,Guid? selectedMatch=null)
  {
   var next=items.ToList();var pending=pendingDiscoveries.ToList();int added=0,updated=0;
-  foreach(var c in data){if(c.Hz<=0||c.Hz>6000000000)continue;
+  foreach(var measuredData in data){if(measuredData.Hz<=0||measuredData.Hz>6000000000)continue;var snap=ChannelGrid.Snap(measuredData.Hz);var c=measuredData with{Hz=snap.Hz};long measured=measuredData.Hz;
    var nearby=next.Where(i=>!i.IsFolder&&Math.Abs(i.FrequencyHz-c.Hz)<=5000&&(i.Protocols is "" or "Unknown"||i.Protocols.Contains(c.Protocol,StringComparison.OrdinalIgnoreCase))).ToArray();
    var compatible=nearby.Where(i=>Math.Abs(i.FrequencyHz-c.Hz)<=DiscoveryMatchHz&&CompatibleIdentity(i,c)).ToArray();
    var exact=compatible.Where(i=>i.SiteScope==c.Scope).ToArray();
@@ -82,12 +82,12 @@ public sealed partial class FrequencyLibrary
    if(c.Protocol=="DMR")
     pending.RemoveAll(p=>p.Data==c||p.Data.Identifiers==c.Identifiers&&DmrPendingMatches(p.Data,c));
    else pending.RemoveAll(p=>p.Key==c.Key);
-   if(old==null){var fresh=c.Draft() with{LastObservedFrequencyHz=c.Hz};next.Add(organization==null?fresh with{ParentId=DiscoveryFolder(next,c)}:OrganizeDiscovery(next,fresh));added++;continue;}
+   if(old==null){var fresh=c.Draft() with{LastObservedFrequencyHz=measured};if(snap.Review)fresh=fresh with{Tags=string.Join("; ",fresh.Tags.Split("; ",StringSplitOptions.RemoveEmptyEntries).Append(ChannelGrid.ReviewTag).Distinct())};next.Add(organization==null?fresh with{ParentId=DiscoveryFolder(next,c)}:OrganizeDiscovery(next,fresh));added++;continue;}
    int Richness(string value)=>value.Split(':').Count(v=>v.Length>0&&v!="DMR"&&!v.Contains("unknown",StringComparison.OrdinalIgnoreCase)&&!v.Contains("Unidentified")&&!v.Contains("Unassigned")&&!v.Contains("Unresolved")&&!v.Contains("Provisional"));bool richer=old.SiteScope.Length==0||((!c.Evidence.StartsWith("Provisional")||old.EvidenceStatus.StartsWith("Provisional"))&&(Richness(c.Scope)>Richness(old.SiteScope)||c.Scope==old.SiteScope||!c.Evidence.StartsWith("Provisional")&&!old.EvidenceStatus.StartsWith("Provisional")&&Richness(c.Scope)>=Richness(old.SiteScope)));
    if(c.Protocol=="DMR"&&DmrProvisional(old.EvidenceStatus)&&!DmrProvisional(c.Evidence)&&
       DmrScope(c.Scope) is { Network.Length:>0, Site.Length:>0 })richer=true;
    string scope=richer?c.Scope:old.SiteScope;
-   string text=MergeIdentityText(old.Signaling,c.Identifiers);var newer=old with{SiteScope=scope,Signaling=text,LastObservedFrequencyHz=c.Hz,ChannelLastSeen=c.Seen>old.ChannelLastSeen||old.ChannelLastSeen==null?c.Seen:old.ChannelLastSeen,ChannelRoles=string.Join("; ",old.ChannelRoles.Split("; ",StringSplitOptions.RemoveEmptyEntries).Append(c.Role).Distinct().Take(32)),ChannelIds=string.Join(", ",old.ChannelIds.Split(", ",StringSplitOptions.RemoveEmptyEntries).Append(c.Channel).Where(v=>v.Length>0).Distinct().Take(64)),UplinkHz=old.UplinkHz??c.Uplink,EvidenceStatus=richer?c.Evidence:old.EvidenceStatus,Protocols=old.Protocols is "" or "Unknown"?c.Protocol:old.Protocols};
+   string text=MergeIdentityText(old.Signaling,c.Identifiers);var newer=old with{SiteScope=scope,Signaling=text,LastObservedFrequencyHz=measured,ChannelLastSeen=c.Seen>old.ChannelLastSeen||old.ChannelLastSeen==null?c.Seen:old.ChannelLastSeen,ChannelRoles=string.Join("; ",old.ChannelRoles.Split("; ",StringSplitOptions.RemoveEmptyEntries).Append(c.Role).Distinct().Take(32)),ChannelIds=string.Join(", ",old.ChannelIds.Split(", ",StringSplitOptions.RemoveEmptyEntries).Append(c.Channel).Where(v=>v.Length>0).Distinct().Take(64)),UplinkHz=old.UplinkHz??c.Uplink,EvidenceStatus=richer?c.Evidence:old.EvidenceStatus,Protocols=old.Protocols is "" or "Unknown"?c.Protocol:old.Protocols};
    if(c.Protocol=="DMR"&&old.ChannelLastSeen>c.Seen)newer=newer with{LastObservedFrequencyHz=old.LastObservedFrequencyHz};
    if(c.ReceivedOnFrequencyUtc is {} received&&(old.LastReceivedOnFrequencyUtc is not {} previousReceive||received>previousReceive))
     newer=newer with{LastReceivedOnFrequencyUtc=received};
