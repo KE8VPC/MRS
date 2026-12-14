@@ -33,6 +33,8 @@ internal static class AdditionalReceiveTests
         rail.Feed(ModulateRail(payload,parity^1));
         check(frames.Count==1&&frames[0].Corrected==1&&frames[0].Data==payload&&frames[0].Check==parity&&rail.CorrectedFrames==1,"Rail decoder corrects a changed check bit and marks it corrected");
         // EOT BCH(63,45) correction fixtures: real frames from the Dec 14 captures (raw Data/Check as shown in MRS).
+        bool railTunes=true;foreach(long railHz in new long[]{452937500,457937500})try{new ChannelSettings(railHz,"NFM",MainWindow.RailFilterHz).Validate();}catch(System.IO.IOException){railTunes=false;}
+        check(railTunes,"Tune HOT/EOT uses a filter width the NFM channel accepts");
         check(RailFrame.SyndromeCount==41727,"EOT BCH syndromes for all 1-3 bit errors are distinct");
         static bool Fixes(ulong data,uint chk,ulong trueData,uint trueCheck,int bits)=>RailFrame.TryCorrect(data,chk) is {} r&&r.Data==trueData&&r.Check==trueCheck&&r.Corrected==bits;
         check(Fixes(0x1780597D628D,0x335A7,0x1780597D628F,0x335A7,1)&&Fixes(0x1780597D628F,0x335A6,0x1780597D628F,0x335A7,1),"EOT unit 64197 repeat with one bit error is recovered");

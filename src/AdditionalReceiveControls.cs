@@ -216,8 +216,7 @@ public partial class MainWindow
             if(trunkRadio.Running||dmrTrunkRadio.Running||lcnSurvey.Running||surveyTuneBusy)StopAllTrunk();
             StopFolderScan("Folder scan stopped for railroad tuning.");
             StopActivity("Scanner stopped for railroad tuning.");
-            // 10 kHz keeps the 457.925 / 457.950 (and 452.925 / 452.950) neighbours out; 1200-baud FFSK needs about 9.6 kHz.
-            var channel=new ChannelSettings(hz,"NFM",10000);
+            var channel=new ChannelSettings(hz,"NFM",RailFilterHz);
             if((!receiver.IsHackRf||!receiver.Offset.Enabled)&&channel.Fits(receiver.AppliedFrequency,receiver.AppliedBandwidth))
                 receiver.SetChannel(channel);
             else await receiver.Retune(hz,channel);
@@ -225,6 +224,10 @@ public partial class MainWindow
         catch(Exception ex){MessageBox.Show(this,ex.Message,"Railroad tuning");}
     }
 
+    // 0.56.1: must be one of ChannelSettings.Widths("NFM"). 0.56.0 used 10 kHz, which NFM does not offer, so
+    // "Tune HOT/EOT" failed with "Unsupported channel mode or filter bandwidth". A tighter neighbour filter needs
+    // a supported width first (8 kHz is too narrow for 1200-baud FFSK at full deviation).
+    internal const int RailFilterHz = 12500;
     internal static string? RailProfile(long? hz) => hz switch {452937500=>"HOT",457937500=>"EOT",_=>null};
 
     private void NewRailDecoder()
