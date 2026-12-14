@@ -36,7 +36,7 @@ The user works with both assistants on all items. There is no fixed split. Each 
 
 ## In progress
 
-- Claude (Dec 14): Round 1 of PLAN-NEXT-ROUND.md CONSOLIDATED BUILD PLAN for 0.56.0 - items 1.1-1.6. Main files: TrunkRadio.cs, TrunkFollowing.cs, ReceiverFleet.cs, CommercialFleet.cs, TrunkControls.cs, CommercialTrunkControls.cs, RailDecoder.cs, AdditionalReceiveControls.cs (railroad), tests. Owner authorized the build (version 0.56.0).
+- (none) - Claude's Round 1 / 0.56.0 claim released Dec 14; see HANDOFF-0.56.0-ROUND1.md for commits, design points and open items.
 
 ## Next-build milestone
 
