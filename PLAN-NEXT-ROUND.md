@@ -57,6 +57,10 @@ Round 1 acceptance: full self-test + trunk-audio/fleet/DMR-follow/UI smokes; rep
 ## LATER (not scheduled; owner pulls forward)
 Update bundled rtl_433 (25.12 bundled; verify decoder IDs after update); alert sounds for watched radio ID / TG / decoder events; left-panel "Receivers" helper-card tab; Trunk following tab redesign; DMR Cap+ fleet design for systems wider than one capture (CC7: rest rotates across 452.3125-463.6); per-carrier cell coverage mapping (downlink only, no identities); editions from one codebase; RF Atlas rename (NAME-DECISION-RF-ATLAS.md).
 
+Interference tools (owner idea Dec 14, NOTE ONLY - not scheduled):
+- Software notch: right-click a signal on the spectrum -> notch it out of the I/Q before channelization (40-60 dB on a narrow carrier). Helps only when the strong signal leaks through DSP, not when the SDR input is overloaded/clipping (that needs gain reduction or a hardware filter/attenuator).
+- Transient (impulse) blanker for DMR/P25/NXDN channels: detect short broadband key-up/key-down splatter from a strong nearby transmitter and blank those milliseconds so FEC sees a gap instead of garbage. Field example Dec 14: Lima Cab ~461.225 key-up/down bursts (~+/-15 kHz, local to that transmitter, not receiver overload) reaching the DMR CC 3 channel at 461.250.
+
 ## Field data still wanted (no code needed)
 Utility meters: hopping bursts on 910.7/911.0/911.3/911.9/912.0/912.5 MHz are too weak at the current antenna (0 decodes from MRS and from bundled rtl_433 with all meter decoders; 40 dB RTL gain only raised noise). Needs a 900 MHz-appropriate antenna before protocol ID. More daytime HOT/EOT clips would help solve the HOT check bits and the EOT battery field.
 
