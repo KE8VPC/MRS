@@ -169,3 +169,7 @@ Read REVIEW-CODEX-2026-12-12.md. Documents two source fixes missing from the exi
 ## Codex audit comparison — December 12, 2026
 
 Read REVIEW-AUDIT-CODEX-2026-12-12.md alongside Claude's audit. Static review baseline 86968d4: core CSV/sweep fixes cross-checked; new IDs editor/save/reload data-loss path, failed-load preservation gaps, null remote token startup failure, CSV capacity/temporary-file issues and diagnostic IDs UI coverage gap. Clarifies selected website catalog scoping and qualifies crash recovery/threading guarantees. Documentation only; no product edits, tests/builds, live/remote operations, data cleanup or push. User selection and runtime/UI phases remain open.
+
+## Portable evaluation 0.55.9 - December 13, 2026
+
+Codex completed the owner-authorized incremental build. Read CODEX-BUILD-HANDOFF-0.55.9.md and UPDATE-0.55.9.md for shipped changes, validation, pending scope and Claude review. Includes verified P25 late entry/external lease refresh, Gridstream selection/meter classification, sensor inspection layout/theme, US mesh presets, third-row Bandplans and compact Receiver/Display controls. Final and extracted self-tests: 2,456 PASS / 0 FAIL; all seven publish smoke checks and extracted P25-audio/LCN checks passed. Live P25 fleet field acceptance remains open. ZIP: outputs/MRS-0.55.9-win-x64.zip (relative to pr), private unsigned evaluation. No push, public publication or station installation. Claude's four pending notes remain unchanged and untracked; PLAN-NEXT-ROUND.md is not fully implemented by this incremental build.
