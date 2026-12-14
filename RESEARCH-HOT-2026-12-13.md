@@ -86,3 +86,8 @@ CORRECTION (Dec 14 12:30Z) — "two trains" interpretation withdrawn. Owner: the
 - Train D 11:39-11:43Z: HOT/EOT 4642.
 Decoder/UI implications: (1) group by EOT unit = train; (2) a HOT whose addressed unit never answers while another HOT on the same pass is answered should be shown as "HOT addressing absent EOT N" (secondary/unarmed or stale arm), not as a separate train; (3) the Train C tail frames (unit 54564, all phases fail) are prime EOT error-correction fixtures — a real rear-end report MRS currently loses.
 Command field note: bits 22-30 = 101010100 only for HOT 54564 (the paired one on train C); 3205 (paired, train B) and the unpaired 54287/54547 all show 101010101 — so that bit difference is not simply paired vs unpaired. Meaning still open.
+## LIVE 0.56.0 TEST (Dec 14 2026, Wapakoneta, owner + Claude)
+- HOT 7100 and HOT 4606 decoded live at 64/64 bits (all three copies agree). HOT 7100 got no EOT reply; HOT 4606 was answered by EOT 4606 (same train).
+- EOT 4606: 9 frames, 2 BCH-corrected, 87 psig. The "conf" bit read 1 only on the off-schedule frame at 15:22:20; all regular frames read 0. Hypothesis: conf = 1 marks an EOT reply to a HOT command. Needs more passes to confirm.
+- The 2-3 bit correction rule rejected two miscorrections in the field (units 12792 and 4574, neither heard otherwise), as designed.
+- The offline analyzer is weaker than the live decoder on the same signal; use the live decoder results as the reference.

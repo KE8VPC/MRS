@@ -36,7 +36,6 @@ The user works with both assistants on all items. There is no fixed split. Each 
 
 ## In progress
 
-- Claude (Dec 14): 0.57.0 = 0.56.0 field-test fixes + Round 2 of PLAN-NEXT-ROUND.md (2.1-2.7). Owner authorized ("build both into a 57"). Main files: CommercialTrunkControls.cs, CommercialFleet.cs, TrunkFollowing.cs, AdditionalReceiveControls.cs, FrequencyManager/library + LcnSurvey data, Subaudible*, Talkgroups/IDs panels, FT8 panel, FoxHunt map, Weather/WEFAX, Sensor*, DecoderSetupControls.cs, Help/. Round 1 handoff: HANDOFF-0.56.0-ROUND1.md.
 
 ## Next-build milestone
 

@@ -45,6 +45,7 @@ trunk-following-dmr.json: an unnamed Connect Plus profile (ControlHz 451.6) carr
 
 Round 1 acceptance: full self-test + trunk-audio/fleet/DMR-follow/UI smokes; replay checks above; then an owner live test (Claude can drive it remotely) before calling field defects fixed.
 
+## ROUND 2: DONE in 0.57.0 (Claude, Dec 14), together with the 0.56.0 field-test fixes. Details: HANDOFF-0.57.0.md. Next: owner live test, then the modular architecture plan idea.
 ## ROUND 2 — approved Dec 13, still pending
 2.1 Channel-grid snapping + one-time migration of the library AND lcn-discovery files together, with backup (details below, "Channel-grid frequency snapping").
 2.2 CTCSS/DCS memory: last tone/code held until cleared or changed; per-frequency history (first/last heard, count); session log; remote /status.
