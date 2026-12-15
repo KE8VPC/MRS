@@ -163,7 +163,7 @@ public partial class MainWindow
         ModeButton(railTools,"Tune EOT 457.9375 MHz",()=>TuneRail(457937500));
         foreach(var (header,path) in new[]{("EOT unit","Eot"),("First UTC","FirstUtc"),("Last UTC","LastUtc"),("Duration","Duration"),("Frames","Frames"),("psig","Psig"),("Moving","Moving"),("Note","Note")})
             railMovements.Columns.Add(new DataGridTextColumn{Header=header,Binding=new System.Windows.Data.Binding(path)});
-        railTools.Children.Add(new Expander{Header="Movements (one row per EOT unit per pass)",Foreground=Brushes.Gainsboro,Content=railMovements,IsExpanded=false,Margin=new(6)});
+        railTools.Children.Add(new Expander{Header="Movements (one row per EOT unit per pass)",Foreground=Brushes.Gainsboro,Content=RailMovementsPanel(),IsExpanded=false,Margin=new(6)});
         monitorOrders.Add(new(railMessages.MonitorGrid,Path.Combine(dataFolder,"rail-monitor-order.json")));
 
         AddModePage(AnalysisTabs,"Cellular survey",surveyResults,out var surveyTools,out var surveyHeader);

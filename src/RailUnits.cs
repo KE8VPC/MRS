@@ -2,7 +2,7 @@ using System.Globalization;
 namespace MRS;
 // One row per EOT unit per pass (a pass ends after 10 minutes without that unit). Shown in the Railroad tab.
 internal sealed record RailMovement(int Unit, DateTimeOffset First, DateTimeOffset Last, int EotFrames, int Corrected,
-    int? MinPsig, int? MaxPsig, int? Motion, int HotFrames)
+    int? MinPsig, int? MaxPsig, int? Motion, int HotFrames, DateTimeOffset? EotLast = null, DateTimeOffset? HotLast = null)
 {
     public string Eot => Unit.ToString(CultureInfo.InvariantCulture);
     public string FirstUtc => First.UtcDateTime.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
@@ -30,7 +30,7 @@ internal static class RailUnits
         lock (sync)
         {
             Remember(hot, unit, now);
-            Update(unit, now, m => m with { HotFrames = m.HotFrames + 1 });
+            Update(unit, now, m => m with { HotFrames = m.HotFrames + 1, HotLast = now > (m.HotLast ?? now) ? now : m.HotLast ?? now });
             return eot.TryGetValue(unit, out var heard)
                 ? $" · EOT {unit} last heard {heard.UtcDateTime.ToString("HH:mm:ss", CultureInfo.InvariantCulture)}Z"
                 : $" · no EOT {unit} reply heard yet";
@@ -44,7 +44,7 @@ internal static class RailUnits
             Remember(eot, unit, now);
             Update(unit, now, m => m with
             {
-                EotFrames = m.EotFrames + 1, Corrected = m.Corrected + (corrected > 0 ? 1 : 0),
+                EotFrames = m.EotFrames + 1, EotLast = now > (m.EotLast ?? now) ? now : m.EotLast ?? now, Corrected = m.Corrected + (corrected > 0 ? 1 : 0),
                 MinPsig = psig is int p ? Math.Min(m.MinPsig ?? p, p) : m.MinPsig,
                 MaxPsig = psig is int q ? Math.Max(m.MaxPsig ?? q, q) : m.MaxPsig,
                 Motion = motion ?? m.Motion
