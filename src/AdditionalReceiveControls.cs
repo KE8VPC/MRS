@@ -31,7 +31,7 @@ public partial class MainWindow
     private readonly TextBlock railStatus = ModeStatus();
     private readonly DataGrid railMovements = new() { AutoGenerateColumns=false, IsReadOnly=true, CanUserAddRows=false, MaxHeight=180,
         Background=Brushes.White, Foreground=Brushes.Black };
-    private int railMovementsVersion = -1;
+    private long railFailedShown;
     // 0.57.0 (field Dec 14): counters survive decoder resets (retune, replay gap, source change); the status line no longer
     // falls back to the idle hint while decoding is on.
     private long railValidTotal, railCorrectedTotal, railHotTotal, railFailedTotal;
@@ -159,11 +159,9 @@ public partial class MainWindow
         railTools.Children.Add(railToggle);
         railToggle.Checked+=(_,_)=>{railEnabled=true;UpdateDataCapture();};
         railToggle.Unchecked+=(_,_)=>{railEnabled=false;ResetAdditionalReceive(false);UpdateDataCapture();};
-        ModeButton(railTools,"Tune HOT 452.9375 MHz",()=>TuneRail(452937500));
-        ModeButton(railTools,"Tune EOT 457.9375 MHz",()=>TuneRail(457937500));
-        foreach(var (header,path) in new[]{("EOT unit","Eot"),("First UTC","FirstUtc"),("Last UTC","LastUtc"),("Duration","Duration"),("Frames","Frames"),("psig","Psig"),("Moving","Moving"),("Note","Note")})
-            railMovements.Columns.Add(new DataGridTextColumn{Header=header,Binding=new System.Windows.Data.Binding(path)});
-        railTools.Children.Add(new Expander{Header="Movements (one row per EOT unit per pass)",Foreground=Brushes.Gainsboro,Content=RailMovementsPanel(),IsExpanded=false,Margin=new(6)});
+        ModeButton(railTools,"Tune HOT 452.9375 MHz",()=>{StopRailAuto("stopped by manual tuning.");TuneRail(452937500);});
+        ModeButton(railTools,"Tune EOT 457.9375 MHz",()=>{StopRailAuto("stopped by manual tuning.");TuneRail(457937500);});
+        BuildRailBoard(railTools,railHeader);
         monitorOrders.Add(new(railMessages.MonitorGrid,Path.Combine(dataFolder,"rail-monitor-order.json")));
 
         AddModePage(AnalysisTabs,"Cellular survey",surveyResults,out var surveyTools,out var surveyHeader);
@@ -212,7 +210,11 @@ public partial class MainWindow
 
     private async void TuneRail(long hz)
     {
-        try
+        try{await TuneRailCore(hz);}
+        catch(Exception ex){MessageBox.Show(this,ex.Message,"Railroad tuning");}
+    }
+    private async Task TuneRailCore(long hz)
+    {
         {
             if(!rfMode || receiver.IsReplay)throw new IOException("Start live SDR reception before tuning.");
             if(!receiver.CanTune(hz))throw new IOException("Frequency is outside the active receiver range.");
@@ -224,7 +226,6 @@ public partial class MainWindow
                 receiver.SetChannel(channel);
             else await receiver.Retune(hz,channel);
         }
-        catch(Exception ex){MessageBox.Show(this,ex.Message,"Railroad tuning");}
     }
 
     // 0.56.1: must be one of ChannelSettings.Widths("NFM"). 0.56.0 used 10 kHz, which NFM does not offer, so
@@ -241,18 +242,18 @@ public partial class MainWindow
         railReceiver.Frame+=frame=>{
             if(railContext is not {} context || RailProfile(context.FrequencyHz)!="EOT")return;
             if(railPending.Count>=128)railPending.Dequeue();
-            int unit=frame.Field(7,17);var now=DateTimeOffset.UtcNow;
+            int unit=frame.Field(7,17);var now=DateTimeOffset.UtcNow;Interlocked.Exchange(ref railEotTick,Environment.TickCount64);
             railPending.Enqueue(new PacketObservation(now,context.Source,context.Replay,context.FrequencyHz,
                 context.PositionSeconds,frame.Corrected>0?$"BCH corrected ({frame.Corrected} bit{(frame.Corrected==1?"":"s")})":"BCH accepted",unit.ToString(CultureInfo.InvariantCulture),
-                "","","EOT",frame.Summary()+RailUnits.ObserveEot(unit,now,frame.Pressure,frame.Motion,frame.Corrected),null,frame.Raw,"Railroad EOT",true,SourceKey:context.Key));
+                "","","EOT",frame.Summary()+RailUnits.ObserveEot(unit,now,frame.Pressure,frame.Motion,frame.Corrected,!context.Replay),null,frame.Raw,"Railroad EOT",true,SourceKey:context.Key));
         };
         railReceiver.Hot+=frame=>{
             if(railContext is not {} context || RailProfile(context.FrequencyHz)!="HOT")return;
             if(railPending.Count>=128)railPending.Dequeue();
-            var now=DateTimeOffset.UtcNow;
+            var now=DateTimeOffset.UtcNow;Interlocked.Exchange(ref railHotTick,Environment.TickCount64);
             railPending.Enqueue(new PacketObservation(now,context.Source,context.Replay,context.FrequencyHz,
                 context.PositionSeconds,"Repeats agree (check unverified)",frame.Unit.ToString(CultureInfo.InvariantCulture),
-                "","","HOT",frame.Summary+RailUnits.ObserveHot(frame.Unit,now),null,frame.Raw,"Railroad HOT",true,SourceKey:context.Key));
+                "","","HOT",frame.Summary+RailUnits.ObserveHot(frame.Unit,now,!context.Replay),null,frame.Raw,"Railroad HOT",true,SourceKey:context.Key));
         };
     }
 
@@ -327,13 +328,16 @@ public partial class MainWindow
         lock(receiveModeSync)
         {
             packets=railPending.ToArray();railPending.Clear();
-            railCounts=!railEnabled?RailIdle:$"{(railContext is {} rc&&RailProfile(rc.FrequencyHz) is string mode?mode:"Decode on · tune 452.9375 (HOT) or 457.9375 (EOT), NFM")} · EOT valid {railValidTotal+railReceiver.ValidFrames} · corrected {railCorrectedTotal+railReceiver.CorrectedFrames} · HOT {railHotTotal+railReceiver.HotFrames} · sync hits failing check {railFailedTotal+railReceiver.FailedChecks} (noise included)";
+            railCounts=!railEnabled?RailIdle:$"{(railContext is {} rc&&RailProfile(rc.FrequencyHz) is string mode?"On "+mode:"Decode on · tune 452.9375 (HOT) or 457.9375 (EOT), NFM")} · EOT {railValidTotal+railReceiver.ValidFrames} (+{railCorrectedTotal+railReceiver.CorrectedFrames} corrected) · HOT {railHotTotal+railReceiver.HotFrames}";railFailedShown=railFailedTotal+railReceiver.FailedChecks;
             text=cwPending.ToString();cwPending.Clear();
             cwRunning=conversationCw!=null;faxRunning=weatherFax!=null;
         }
         foreach(var packet in packets)railMessages.Add(packet);
+        railCounts+=RailAutoStatus(Environment.TickCount64);
         if(railStatus.Text!=railCounts)railStatus.Text=railCounts;
-        if(RailUnits.Version!=railMovementsVersion){railMovementsVersion=RailUnits.Version;railMovements.ItemsSource=RailUnits.Movements();}
+        // 0.58.0: rejected sync matches are mostly noise; the count moves to the tooltip.
+        string railTip=$"Sync matches that failed the error check: {railFailedShown} (mostly noise; not frames).";if(!Equals(railStatus.ToolTip,railTip))railStatus.ToolTip=railTip;
+        TickRailBoard();
         if(text.Length>0)
         {
             cwTranscript.AppendText(text);

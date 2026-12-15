@@ -17,8 +17,8 @@ internal static class RailShare
     internal const string DefaultEndpoint = "https://ke8vpc.net/account/api.php";
     internal sealed record Item(string Kind, int Unit, DateTimeOffset LastSeen);
 
-    internal static IReadOnlyList<Item> Items(IEnumerable<RailMovement> rows) =>
-        rows.SelectMany(r => new[] { r.EotLast is { } e ? new Item("EOT", r.Unit, e) : null, r.HotLast is { } h ? new Item("HOT", r.Unit, h) : null })
+    internal static IReadOnlyList<Item> Items(IEnumerable<RailUnitEntry> rows) =>
+        rows.SelectMany(r => new[] { r.LastEot is { } e ? new Item("EOT", r.Unit, e) : null, r.LastHot is { } h ? new Item("HOT", r.Unit, h) : null })
             .OfType<Item>().GroupBy(i => (i.Kind, i.Unit)).Select(g => g.MaxBy(i => i.LastSeen)!)
             .OrderBy(i => i.Kind, StringComparer.Ordinal).ThenBy(i => i.Unit).ToArray();
 
@@ -63,22 +63,6 @@ public partial class MainWindow
         ToolTip = "Shares only the HOT/EOT unit ids and when each was last observed to the members-only Rail activity page. The website adds your profile grid square. Uses the Website sync connection (write token)."
     };
     private readonly TextBlock railShareStatus = new() { Foreground = Brushes.Gainsboro, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 4, 0, 0) };
-
-    private UIElement RailMovementsPanel()
-    {
-        railMovements.SelectionMode = DataGridSelectionMode.Extended;
-        railShareButton.Click += async (_, _) =>
-        {
-            var items = RailShare.Items(railMovements.SelectedItems.OfType<RailMovement>());
-            railShareButton.IsEnabled = false; railShareStatus.Text = $"Sharing {items.Count} unit{(items.Count == 1 ? "" : "s")}...";
-            try { railShareStatus.Text = await RailShare.Share(Path.Combine(dataFolder, "website-sync"), items); Log("Rail share: " + railShareStatus.Text); }
-            catch (Exception ex) { railShareStatus.Text = SyncJson.Safe(ex.Message); }
-            finally { railShareButton.IsEnabled = true; }
-        };
-        var row = new WrapPanel(); row.Children.Add(railShareButton); row.Children.Add(railShareStatus);
-        var panel = new StackPanel(); panel.Children.Add(railMovements); panel.Children.Add(row);
-        return panel;
-    }
 }
 
 internal static class RailShareTests
@@ -102,7 +86,7 @@ internal static class RailShareTests
         RailUnits.Clear();
         RailUnits.ObserveHot(4606, t0); RailUnits.ObserveEot(4606, t0.AddSeconds(2), 87, 1); RailUnits.ObserveEot(4606, t0.AddSeconds(60), 87, 1);
         RailUnits.ObserveHot(7100, t0.AddSeconds(30));
-        var items = RailShare.Items(RailUnits.Movements());
+        var items = RailShare.Items(RailUnits.Units());
         check(items.Count == 3 && items.Single(i => i.Kind == "EOT" && i.Unit == 4606).LastSeen == t0.AddSeconds(60) && items.Single(i => i.Kind == "HOT" && i.Unit == 4606).LastSeen == t0
             && items.Any(i => i.Kind == "HOT" && i.Unit == 7100) && !items.Any(i => i.Kind == "EOT" && i.Unit == 7100),
             "Rail share lists each HOT and EOT unit once with its own last-observed time");

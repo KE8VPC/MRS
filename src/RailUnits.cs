@@ -25,23 +25,25 @@ internal static class RailUnits
     private static readonly List<RailMovement> movements = [];
     internal static readonly TimeSpan Exchange = TimeSpan.FromSeconds(10), Pass = TimeSpan.FromMinutes(10), KnownFor = TimeSpan.FromMinutes(30);
 
-    internal static string ObserveHot(int unit, DateTimeOffset now)
+    internal static string ObserveHot(int unit, DateTimeOffset now, bool record = true)
     {
         lock (sync)
         {
             Remember(hot, unit, now);
+            if (record) Touch(unit, now, true, null, null);
             Update(unit, now, m => m with { HotFrames = m.HotFrames + 1, HotLast = now > (m.HotLast ?? now) ? now : m.HotLast ?? now });
             return eot.TryGetValue(unit, out var heard)
                 ? $" · EOT {unit} last heard {heard.UtcDateTime.ToString("HH:mm:ss", CultureInfo.InvariantCulture)}Z"
-                : $" · no EOT {unit} reply heard yet";
+                : " · no EOT reply yet";
         }
     }
 
-    internal static string ObserveEot(int unit, DateTimeOffset now, int? psig = null, int? motion = null, int corrected = 0)
+    internal static string ObserveEot(int unit, DateTimeOffset now, int? psig = null, int? motion = null, int corrected = 0, bool record = true)
     {
         lock (sync)
         {
             Remember(eot, unit, now);
+            if (record) Touch(unit, now, false, psig, motion);
             Update(unit, now, m => m with
             {
                 EotFrames = m.EotFrames + 1, EotLast = now > (m.EotLast ?? now) ? now : m.EotLast ?? now, Corrected = m.Corrected + (corrected > 0 ? 1 : 0),
@@ -64,7 +66,48 @@ internal static class RailUnits
     internal static RailMovement[] Movements() { lock (sync) return movements.OrderByDescending(m => m.Last).ToArray(); }
     internal static int Version { get; private set; }
 
-    internal static void Clear() { lock (sync) { hot.Clear(); eot.Clear(); movements.Clear(); Version++; } }
+    internal static void Clear() { lock (sync) { hot.Clear(); eot.Clear(); movements.Clear(); if (unitFile == null) units.Clear(); Version++; UnitsVersion++; } }
+
+    // 0.58.0: per-unit history kept across sessions (RailUnitBook.cs).
+    internal const int NotesMax = 500, MaxUnits = 20000;
+    private static readonly Dictionary<int, RailUnitEntry> units = [];
+    private static string? unitFile; private static bool unitsDirty, unitsBlocked;
+    internal static int UnitsVersion { get; private set; }
+    internal static string UnitsError { get; private set; } = "";
+    internal static RailUnitEntry[] Units() { lock (sync) return units.Values.ToArray(); }
+    internal static void NotesEdited() { lock (sync) { unitsDirty = unitFile != null; } }
+    // Switch the history file (null = in-memory only). Saves the previous file first.
+    internal static void Attach(string? file)
+    {
+        SaveUnits();
+        lock (sync)
+        {
+            unitFile = file; unitsBlocked = false; UnitsError = ""; units.Clear(); UnitsVersion++;
+            if (file == null) return;
+            try { foreach (var e in RailUnitsStore.Read(file)) units[e.Unit] = e; unitsDirty = false; }
+            catch (Exception ex) { unitsBlocked = true; UnitsError = "Rail unit history left unchanged: " + ex.Message + DamagedFiles.Note(DamagedFiles.Preserve(file)); }
+        }
+    }
+    internal static void SaveUnits()
+    {
+        lock (sync)
+        {
+            if (!unitsDirty || unitFile == null || unitsBlocked) return;
+            try { RailUnitsStore.Write(unitFile, units.Values.OrderBy(u => u.Unit).ToArray()); unitsDirty = false; }
+            catch (Exception ex) { UnitsError = "Rail unit history could not be saved: " + ex.Message; }
+        }
+    }
+    private static void Touch(int unit, DateTimeOffset now, bool isHot, int? psig, int? motion)
+    {
+        if (!units.TryGetValue(unit, out var e)) { if (units.Count >= MaxUnits) return; e = new() { Unit = unit, First = now, Last = now }; units[unit] = e; }
+        if (e.Count == 0 || now - e.Last > Pass) e.Passes++;
+        string day = now.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        if (day != e.LastDay) { e.Days++; e.LastDay = day; }
+        e.Count++; if (now > e.Last) e.Last = now; if (now < e.First) e.First = now;
+        if (isHot) { e.Hot = true; if (e.LastHot is not { } h || now > h) e.LastHot = now; }
+        else { e.Eot = true; if (e.LastEot is not { } t || now > t) e.LastEot = now; if (psig.HasValue) e.Psig = psig; if (motion.HasValue) e.Motion = motion; }
+        unitsDirty = unitFile != null; UnitsVersion++;
+    }
 
     private static void Update(int unit, DateTimeOffset now, Func<RailMovement, RailMovement> change)
     {

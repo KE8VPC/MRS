@@ -59,6 +59,9 @@ public partial class PacketPanel : UserControl
     internal bool DecoderEnabled { get=>EnableDecoder.IsChecked==true;set=>EnableDecoder.IsChecked=value; }
     internal int Count=>rows.Count;
     internal int VisibleCount=>PacketGrid.Items.Cast<object>().Count();
+    // 0.58.0 (owner): workspaces where the status/help box adds nothing (Railroad) hide it, and can widen columns.
+    internal void HideStatusHelp()=>StatusHelpExpander.Visibility=Visibility.Collapsed;
+    internal void SetColumnWidth(string header,double width){foreach(var c in PacketGrid.Columns)if(Equals(c.Header,header)){c.Width=width;c.MinWidth=Math.Min(c.MinWidth,width);}}
     internal void SetFilter(string value)=>FilterText.Text=value;
     internal void SelectFirst()=>PacketGrid.SelectedIndex=rows.Count>0?0:-1;
     internal void IncludeFailed(bool value)=>ShowInvalid.IsChecked=value;

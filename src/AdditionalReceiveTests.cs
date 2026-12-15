@@ -77,7 +77,7 @@ internal static class AdditionalReceiveTests
         check(badHots.Count==0,"HOT copies that disagree on more than 4 bits are rejected (check bits unsolved)");
         check(HotFrame.Vote(0,0,~0UL).Agreement==64&&HotFrame.Vote(1,2,4).Agreement==62,"HOT agreement is the best pairwise match");
         RailUnits.Clear();var t0=new DateTimeOffset(2026,12,14,8,48,0,TimeSpan.Zero);
-        check(RailUnits.ObserveHot(54287,t0).Contains("no EOT 54287 reply heard yet"),"A HOT whose EOT has not answered is labelled as such");
+        check(RailUnits.ObserveHot(54287,t0).Contains("no EOT reply yet"),"A HOT whose EOT has not answered is labelled as such");
         check(RailUnits.ObserveEot(54287,t0.AddSeconds(2)).Contains("HOT/EOT exchange"),"An EOT answering its HOT within 10 s is marked as an exchange");
         check(RailUnits.ObserveEot(3205,t0.AddSeconds(3))=="","An EOT with no recent HOT is not marked as an exchange");
         check(RailUnits.ObserveHot(54287,t0.AddMinutes(1)).Contains("EOT 54287 last heard 08:48:02Z"),"Later HOTs show when their EOT was last heard");

@@ -75,7 +75,7 @@ internal sealed record HotFrame(ulong Message, int Agreement)
     internal string Command => Bits(Message, 22, 9);
     internal string Raw => Bits(Message, 0, 64);
     internal string Summary =>
-        $"HOT addressing EOT unit {Unit} · header {Header} · command {Command} (meaning unresolved) · copies agree {Agreement}/64 · check unverified";
+        $"HOT -> EOT {Unit} · copies agree {Agreement}/64 · check unverified" + (Header == "11000" && Command == "101010101" ? "" : $" · header {Header} · command {Command}");
     // Majority of three copies; agreement is the best pairwise match.
     internal static HotFrame Vote(ulong a, ulong b, ulong c)
     {
