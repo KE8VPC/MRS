@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 namespace MRS;
 
@@ -14,10 +15,15 @@ public sealed class IdEntry
  public DateTimeOffset? First{get;set;}public DateTimeOffset? Last{get;set;}public long Count{get;set;}
  public string Frequencies{get;set;}="";public string Related{get;set;}="";
  public string LastHeard=>Last?.ToLocalTime().ToString("yyyy-MM-dd HH:mm")??"";
+ // 0.58.0 (owner, Dec 15): when a radio was last heard on each talkgroup (or private call), and how often.
+ public Dictionary<string,RelatedStat>? RelatedLog{get;set;}
+ [JsonIgnore]public string LastTg{get;set;}="";[JsonIgnore]public string RelatedView{get;set;}="";
  internal string Key=>IdsBook.Key(System,Kind,Id);
 }
+public sealed class RelatedStat{public DateTimeOffset Last{get;set;}public long Count{get;set;}}
 internal sealed class IdsBook
 {
+ internal const int MaxRelatedLog=24;
  internal const int MaxEntries=50000,MaxList=12;internal static readonly string[] Kinds=["Talkgroup","Radio"];
  internal static IdsBook Shared{get;}=new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MRS","ids.json"));
  private readonly object gate=new();private readonly Dictionary<string,IdEntry> map=[];private readonly string file;private bool loaded;
@@ -54,11 +60,39 @@ internal sealed class IdsBook
  {
   Load();if(system.Length is 0 or >200||!Kinds.Contains(kind)||id.Length is 0 or >40||id=="0")return false;
   lock(gate){string key=Key(system,kind,id);if(!map.TryGetValue(key,out var e)){if(map.Count>=MaxEntries)return false;e=new(){System=system,Kind=kind,Id=id,First=seen};map[key]=e;}
-   if(e.Count<long.MaxValue)e.Count++;if(e.Last is not {} last||seen>last)e.Last=seen;if(hz is long f&&f>0)e.Frequencies=AddList(e.Frequencies,PlanCsv.MHz(f));e.Related=AddList(e.Related,related);Dirty=true;Version++;return true;}
+   if(e.Count<long.MaxValue)e.Count++;if(e.Last is not {} last||seen>last)e.Last=seen;if(hz is long f&&f>0)e.Frequencies=AddList(e.Frequencies,PlanCsv.MHz(f));e.Related=AddList(e.Related,related);
+   if(related.Length>0){e.RelatedLog??=[];if(!e.RelatedLog.TryGetValue(related,out var st)){if(e.RelatedLog.Count>=MaxRelatedLog){var oldest=e.RelatedLog.MinBy(p=>p.Value.Last).Key;e.RelatedLog.Remove(oldest);}st=new(){Last=seen};e.RelatedLog[related]=st;}if(seen>st.Last)st.Last=seen;if(st.Count<long.MaxValue)st.Count++;}
+   Dirty=true;Version++;return true;}
  }
  internal IdEntry? Find(string system,string kind,string id){Load();lock(gate)return map.GetValueOrDefault(Key(system,kind,id));}
  internal string Alias(string system,string kind,string id)=>Find(system,kind,id)?.Alias??"";
  internal static string WithAlias(string id,string alias)=>alias.Length>0?$"{id} ({alias})":id;
+ // 0.58.0: display text for a radio's talkgroups, with talkgroup aliases and last-heard times, newest first.
+ internal static string When(DateTimeOffset t){var l=t.ToLocalTime();return l.Date==DateTime.Today?l.ToString("HH:mm",CultureInfo.InvariantCulture):l.ToString("MM-dd HH:mm",CultureInfo.InvariantCulture);}
+ internal string RelatedName(string system,string related)
+ {
+  if(!related.StartsWith("TG ",StringComparison.Ordinal))return related;string tg=related[3..];string alias=Alias(system,"Talkgroup",tg);return alias.Length>0?$"{alias} ({tg})":related;
+ }
+ internal void Describe(IdEntry e)
+ {
+  if(e.RelatedLog is not {Count:>0} log){e.RelatedView=e.Related;e.LastTg="";return;}
+  var items=log.OrderByDescending(p=>p.Value.Last).ToArray();
+  e.RelatedView=string.Join(", ",items.Select(p=>$"{RelatedName(e.System,p.Key)} {When(p.Value.Last)}"));
+  var tg=items.FirstOrDefault(p=>p.Key.StartsWith("TG ",StringComparison.Ordinal));e.LastTg=tg.Key==null?"":$"{RelatedName(e.System,tg.Key)} {When(tg.Value.Last)}";
+ }
+ internal sealed record TgRadio(string Radio,string Alias,DateTimeOffset Last,long Times){public string LastOnTg=>Last.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss",CultureInfo.InvariantCulture);}
+ internal TgRadio[] RadiosOn(string system,string tg)
+ {
+  Load();string key="TG "+tg;lock(gate)return map.Values.Where(e=>e.Kind=="Radio"&&e.System.Equals(system,StringComparison.OrdinalIgnoreCase)&&e.RelatedLog!=null&&e.RelatedLog.ContainsKey(key))
+   .Select(e=>new TgRadio(e.Id,e.Alias,e.RelatedLog![key].Last,e.RelatedLog[key].Count)).OrderByDescending(r=>r.Last).ToArray();
+ }
+ // Alias starting point for an unnamed radio: the alias of the talkgroup it uses most (e.g. "LACP ").
+ internal string SuggestAlias(IdEntry radio)
+ {
+  if(radio.Kind!="Radio"||radio.RelatedLog==null)return "";
+  foreach(var p in radio.RelatedLog.Where(p=>p.Key.StartsWith("TG ",StringComparison.Ordinal)).OrderByDescending(p=>p.Value.Count).ThenByDescending(p=>p.Value.Last)){string a=Alias(radio.System,"Talkgroup",p.Key[3..]);if(a.Length>0)return a+" ";}
+  return "";
+ }
  internal IdEntry Label(string system,string kind,string id,string? alias,string? tags=null,string? notes=null,string? confidence=null)
  {
   Load();if(system.Trim().Length is 0 or >200)throw new IOException("A system is required.");if(!Kinds.Contains(kind))throw new IOException("Kind must be Talkgroup or Radio.");if(id.Trim().Length is 0 or >40)throw new IOException("An ID is required.");

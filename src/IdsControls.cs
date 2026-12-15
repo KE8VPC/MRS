@@ -29,20 +29,34 @@ public partial class MainWindow
   Button("Import CSV",ImportIdsCsv);Button("Import DSD+ groups / radios",ImportIdsDsd);Button("Export CSV",ExportIdsCsv);Button("Backup all…",BackupIds);Button("Restore backup…",RestoreIds);Button("Delete selected",DeleteIds);
   top.Children.Add(idsStatus);
   top.Children.Add(new TextBlock{Text="Talkgroups and radio IDs are recorded automatically from validated DMR, Capacity Plus, Connect Plus, Tier III, LTR and P25 decodes, grouped by system (the saved site scope without the site). Type an alias, tags, notes or a confidence (Known / Guess) directly in the table. This list stays on this PC: it is never shared, synced or packaged.",Foreground=Brushes.LightSteelBlue,TextWrapping=TextWrapping.Wrap,Margin=new(0,0,0,6)});
-  foreach(var (title,path,edit,width) in new[]{("System","System",false,220.0),("Kind","Kind",false,72),("ID","Id",false,80),("Alias","Alias",true,170),("Notes","Notes",true,220),("Confidence","Confidence",true,90),("Tags","Tags",true,120),("Count","Count",false,62),("Last heard","LastHeard",false,140),("Frequencies","Frequencies",false,150),("Related","Related",false,150)})
+  foreach(var (title,path,edit,width) in new[]{("System","System",false,220.0),("Kind","Kind",false,72),("ID","Id",false,80),("Alias","Alias",true,170),("Last TG","LastTg",false,170),("Notes","Notes",true,220),("Confidence","Confidence",true,90),("Tags","Tags",true,120),("Count","Count",false,62),("Last heard","LastHeard",false,140),("Frequencies","Frequencies",false,150),("Related (newest first)","RelatedView",false,260)})
   {var column=new DataGridTextColumn{Header=title,Binding=new Binding(path){Mode=edit?BindingMode.TwoWay:BindingMode.OneWay,UpdateSourceTrigger=UpdateSourceTrigger.PropertyChanged},IsReadOnly=!edit,Width=width};
    // Audit batch 1 (Codex C1): the editor enforces the same limits the file uses, so nothing can be typed that would not reload.
    if(edit){var style=new Style(typeof(TextBox));style.Setters.Add(new Setter(TextBox.MaxLengthProperty,path switch{"Alias"=>IdsBook.AliasMax,"Tags"=>IdsBook.TagsMax,"Notes"=>IdsBook.NotesMax,_=>IdsBook.ConfidenceMax}));if(path=="Notes")style.Setters.Add(new Setter(TextBox.AcceptsReturnProperty,true));column.EditingElementStyle=style;}
    // 0.57.0 (UI audit #50): long system names were cut with no way to read them; show the full text on hover.
-   if(path is "System" or "Notes" or "Related" or "Frequencies"){var cell=new Style(typeof(TextBlock));cell.Setters.Add(new Setter(TextBlock.TextTrimmingProperty,TextTrimming.CharacterEllipsis));cell.Setters.Add(new Setter(FrameworkElement.ToolTipProperty,new Binding(path)));column.ElementStyle=cell;}
+   if(path is "System" or "Notes" or "RelatedView" or "Frequencies" or "LastTg"){var cell=new Style(typeof(TextBlock));cell.Setters.Add(new Setter(TextBlock.TextTrimmingProperty,TextTrimming.CharacterEllipsis));cell.Setters.Add(new Setter(FrameworkElement.ToolTipProperty,new Binding(path)));column.ElementStyle=cell;}
    idsGrid.Columns.Add(column);}
-  idsGrid.BeginningEdit+=(_,_)=>idsEditing=true;idsGrid.CellEditEnding+=(_,_)=>{idsEditing=false;Dispatcher.BeginInvoke(()=>{book.Touched();idsShownVersion=book.Version;},DispatcherPriority.Background);};
+  string? suggested=null;
+  idsGrid.BeginningEdit+=(_,_)=>idsEditing=true;
+  idsGrid.CellEditEnding+=(_,e)=>{idsEditing=false;
+   // 0.58.0: a suggested alias that was cancelled is not kept.
+   if(e.EditAction==DataGridEditAction.Cancel&&suggested!=null&&e.Row.Item is IdEntry r&&r.Alias==suggested.Trim())r.Alias="";suggested=null;
+   Dispatcher.BeginInvoke(()=>{book.Touched();idsShownVersion=book.Version;},DispatcherPriority.Background);};
+  // 0.58.0: naming an unnamed radio starts from its most-used talkgroup's alias (owner: avoid mixing up "unit 10" across agencies).
+  idsGrid.PreparingCellForEdit+=(_,e)=>{if(Equals(e.Column.Header,"Alias")&&e.Row.Item is IdEntry {Kind:"Radio",Alias.Length:0} r&&e.EditingElement is TextBox tb){string s=book.SuggestAlias(r);if(s.Length>0){suggested=s;tb.Text=s;tb.CaretIndex=s.Length;}}};
+  // Talkgroup -> radios heard on it.
+  var tgPanel=new StackPanel{Visibility=Visibility.Collapsed,Margin=new(0,6,0,0)};DockPanel.SetDock(tgPanel,Dock.Bottom);
+  var tgTitle=new TextBlock{Foreground=Brushes.White,Margin=new(0,0,0,4)};var tgGrid=new DataGrid{AutoGenerateColumns=false,IsReadOnly=true,CanUserAddRows=false,MaxHeight=200,Background=Brushes.White,Foreground=Brushes.Black};
+  foreach(var (title,path,width) in new[]{("Radio ID","Radio",90.0),("Alias","Alias",220),("Last on this talkgroup","LastOnTg",170),("Times","Times",60)})tgGrid.Columns.Add(new DataGridTextColumn{Header=title,Binding=new Binding(path),Width=width});
+  tgPanel.Children.Add(tgTitle);tgPanel.Children.Add(tgGrid);body.Children.Add(tgPanel);
+  idsGrid.SelectionChanged+=(_,_)=>{if(idsGrid.SelectedItems.Count==1&&idsGrid.SelectedItem is IdEntry {Kind:"Talkgroup"} tg){var radios=book.RadiosOn(tg.System,tg.Id);tgTitle.Text=$"Radios heard on talkgroup {IdsBook.WithAlias(tg.Id,tg.Alias)} ({tg.System}): {radios.Length}";tgGrid.ItemsSource=radios;tgPanel.Visibility=Visibility.Visible;}else tgPanel.Visibility=Visibility.Collapsed;};
   body.Children.Add(idsGrid);
   idsFilter.TextChanged+=(_,_)=>RefreshIds(true);idsSystem.SelectionChanged+=(_,_)=>RefreshIds(true);idsKind.SelectionChanged+=(_,_)=>RefreshIds(true);
   idsTab=new(){Header="IDs",Content=body};((TabControl)ProfessionalTab.Content).Items.Add(idsTab);
-  Dmr.Observed+=r=>{if(r.Context.FrequencyHz is long hz&&!r.Context.Replay)book.ObserveDmr(r.Fields,hz,r.Seen,ScopeAt(hz));};
+  Dmr.Observed+=r=>{if(r.Context.FrequencyHz is long hz&&!r.Context.Replay){var scope=ScopeAt(hz);book.ObserveDmr(r.Fields,hz,r.Seen,scope);LogCall(CallEvents.FromDmr(r.Fields,hz,r.Seen,scope));}};
   idsSaveTimer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(5)};idsSaveTimer.Tick+=(_,_)=>book.Save();idsSaveTimer.Start();Closed+=(_,_)=>{idsSaveTimer.Stop();book.Save();};
   RefreshIds(true);
+  InitializeCallLog();
  }
  private readonly Dictionary<long,(string? Scope,DateTimeOffset At)> scopeCache=[];
  // Saved site scope at a frequency (±1 kHz), cached for a minute. Used to name the system of a decode.
@@ -61,6 +75,7 @@ public partial class MainWindow
   string q=idsFilter.Text.Trim();string? sys=idsSystem.SelectedItem as string;string kind=idsKind.SelectedItem as string??"All kinds";
   var rows=book.Entries().Where(e=>(sys is null or IdsAllSystems||e.System.Equals(sys,StringComparison.OrdinalIgnoreCase))&&(kind=="All kinds"||e.Kind==kind)&&(q.Length==0||e.Id.Contains(q,StringComparison.OrdinalIgnoreCase)||e.Alias.Contains(q,StringComparison.OrdinalIgnoreCase)||e.Tags.Contains(q,StringComparison.OrdinalIgnoreCase)||e.Notes.Contains(q,StringComparison.OrdinalIgnoreCase)))
    .OrderBy(e=>e.System).ThenBy(e=>e.Kind).ThenBy(e=>e.Id.Length).ThenBy(e=>e.Id).Take(5000).ToArray();
+  foreach(var r in rows)book.Describe(r);
   var selected=idsGrid.SelectedItems.OfType<IdEntry>().Select(e=>e.Key).ToHashSet();idsGrid.ItemsSource=rows;foreach(var r in rows.Where(r=>selected.Contains(r.Key)))idsGrid.SelectedItems.Add(r);
   idsShownVersion=book.Version;int total=book.Entries().Length;idsStatus.Text=(book.Error.Length>0?book.Error+" · ":"")+(book.Warning.Length>0?book.Warning+" · ":"")+$"{rows.Length} shown of {total} · {rows.Count(r=>r.Alias.Length>0)} named";
  }
