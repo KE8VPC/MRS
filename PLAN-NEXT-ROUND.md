@@ -329,3 +329,4 @@ Context: owner wants to see which radio IDs were last on which talkgroup, so an 
 === Owner notes (Dec 16): Railroad units table follow-ups (PLANNED - waiting for the owner's build go) ===
 1. Moving column marker: if the EOT motion flag changed at any point during the current pass (moving -> stopped or stopped -> moving), show the last value with an asterisk, e.g. 'yes*' / 'no*'; tooltip: 'Motion changed during this pass (stopped or started at least once)'. No stop duration needed (owner). Reset each new pass.
 2. Optional (Claude suggestions, owner to confirm): pass-duration column; pass gap (10 min) as a setting for the LDL that sits in town.
+3. Remove the Count column from the units table (owner, Dec 16: frame count not needed). Keep the value in rail-units.json (pass logic uses it); show it only in the row tooltip.
