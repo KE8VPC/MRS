@@ -1,13 +1,13 @@
-M.R.S. sensor worker — rtl_433 source commit 406f9a33550a2b6b3d0d8a8a486417ce5b3f13ab
+M.R.S. sensor worker — rtl_433 source commit 9abb1f4334faba1e779d576e0552564a4490edee (master, 2026-12-13; previous bundle 406f9a3, 2026-10-20)
 Upstream: https://github.com/merbanan/rtl_433
 License: GPL-2.0-or-later; individual source notices retained. Corresponding modified
-source is Sources/rtl_433-406f9a3-mrs.zip. Sources/mrs-iq-channel.c is the original
+source is Sources/rtl_433-9abb1f4-mrs.zip. Sources/mrs-iq-channel.c is the original
 M.R.S. receive-only mixer/FIR bridge (u8/s8 input, cf32 output to preserve weak signals), not Mayhem code.
 
 Modification: src/rtl_433.c sets Windows stdin to binary mode before reading I/Q.
 Without this, control characters in piped samples can truncate or alter input.
 
-Build using MinGW-w64 GCC, CMake, Ninja (Windows x64):
+Build using MinGW-w64 GCC, CMake, Ninja (Windows x64). The 0.59.0 build was cross-compiled with x86_64-w64-mingw32-gcc 13 (win32 threads) plus -DCMAKE_SYSTEM_NAME=Windows, then stripped:
   cmake -S rtl_433 -B build -G Ninja -DENABLE_RTLSDR=OFF -DENABLE_SOAPYSDR=OFF -DENABLE_OPENSSL=OFF -DENABLE_THREADS=OFF -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXE_LINKER_FLAGS=-static
   cmake --build build -j 3
   gcc -O3 -static Sources/mrs-iq-channel.c -o mrs-iq-channel.exe -lm
@@ -23,3 +23,5 @@ that every catalog device has been tested. Meter selection: 149,154,160,223,228,
 161 (netIDM interpretation) omitted because upstream cannot reliably distinguish it
 from IDM. Raw fields remain available; meter consumption scaling is device-specific.
 Compiler/runtime license notices are under Licenses. No user recordings are included.
+
+Decoder numbers used by M.R.S. (149, 154, 160, 223, 228, 271-273, 282, 290) were checked against the new build and are unchanged; upstream added 15 decoders after 406f9a3 (395 total).
