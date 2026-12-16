@@ -362,3 +362,6 @@ Proposal:
 - US Census TIGER/Line roads stay as an optional US-only add-on (already supported).
 - Stored per user under %LOCALAPPDATA%\MRS\OfflineMaps; never packaged, never synced. Tile cache stays small (2,048) with the stale-cache fallback.
 - One shared map component for Aviation, Fox Hunt, Railroad, APRS, cell survey; each module uses whichever offline area covers the view, falling back to the world basemap.
+
+=== Owner request (Dec 16): POCSAG / FLEX standard frequencies with select-and-tune - DONE in source (not built; ships with the next build together with 1ef1e24 dark-theme fix) ===
+Preset bar (combo + Tune + Edit presets) on Commercial > POCSAG / FLEX, from bandplans/reference/paging/channels.csv (117 channels, NFM, file order = most likely active first): 152.0075 hospital/on-site; RadioReference nationwide carriers (American Messaging 929.9375 / 931.0625, SkyTel 931.9375, USA Mobility/Spok 929.5875 / 929.6125 / 929.6625 / 931.2125); 47 CFR 22.531 VHF 152.24 / 152.84 / 158.10 / 158.70; 47 CFR 90.494 shared 929 channels (5); 47 CFR 90.493 exclusive 929 channels; all 40 Part 22 931 MHz channels; Part 22 35/43 MHz low band (mostly inactive). Checks: PagingPresetTests (2 checks), self-test 2543 PASS / 0 FAIL, --ui-smoke exit 0.
