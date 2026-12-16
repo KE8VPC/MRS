@@ -334,3 +334,16 @@ Context: owner wants to see which radio IDs were last on which talkgroup, so an 
 === Owner decision (Dec 16): DMR 'Stop / return' click issue (Dec 14 live test) - PARKED as a possible fluke. Do not work on it unless it happens again; then capture the log and a screenshot first. ===
 
 === 0.59.0 (Dec 16): built alert sounds (IDs + rail units), rtl_433 update (9abb1f4), APRS-IS passcode saving; website sync verified live (pull + dry-run push); FM/RDS + HDTV only automated checks so far (live check pending). See HANDOFF-0.59.0.md. ===
+=== Owner notes (Dec 16, 18:15): APRS view columns (PLANNED - next build) ===
+1. Widen From (and To) so SSIDs are never clipped (KE8VPC-15 showed as KE8VPC at 55 px); full text in tooltip.
+2. Hide the Label column in the AX.25/APRS view (empty there); keep it in P25, paging and aviation.
+
+=== Owner request (Dec 16, 18:17): transmit when HackRF or an external radio is selected (PLANNED - design; waiting for the owner's build go) ===
+Owner choices: APRS beacons + messages, two-way iGate, FT8 / WSPR / JS8. External radio: not set up yet; will use BOTH a sound-card interface with PTT (Digirig / SignaLink / USB-audio rig, serial RTS/DTR or CAT PTT) and VOX. Enabling: arm per session (TX controls show for TX-capable devices but stay locked until 'Enable transmit' is ticked each launch; licensed callsign required).
+Existing TX to build on: HackRF test tone (0.26), one manual APRS packet dialog (0.27, APZMRS), FT8/WSPR HackRF TX (WeakTransmitWindow), JS8 bridge.
+Design:
+- TX device model: 'HackRF' (built-in TX) or 'External radio' profile = audio output device + PTT (VOX / serial RTS / serial DTR / CAT) + TX audio level + PTT lead/tail delays + TX timeout.
+- APRS tab: Send panel always visible when a TX device is selected; manual beacon (position/status), timed beacon (min 10 min fixed interval; optional later smart beaconing), APRS messages with ack/retry (standard 1, 2, 4... back-off, max 5), path default WIDE1-1,WIDE2-1 (editable).
+- Two-way iGate: gate APRS-IS -> RF only messages addressed to stations heard directly on RF in the last 30 min (standard iGate rule), with rate limit and a TX log; needs an APRS-IS server filter; RF -> IS stays as today. Same-HackRF RX/TX is half duplex (TX interrupts reception) - prefer the external radio for TX, HackRF/RTL for RX.
+- FT8 / WSPR / JS8: add the external-radio audio+PTT path alongside the existing HackRF path.
+- Safety: listen-before-talk (busy channel check via the receiver), hard TX timeout, STOP TX always visible, TX log, nothing auto-transmits at launch. HackRF note: very low power and harmonics need an external band-pass / low-pass filter for clean on-air use (Part 97 spurious emission limits).
