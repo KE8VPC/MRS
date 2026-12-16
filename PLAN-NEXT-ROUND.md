@@ -326,3 +326,6 @@ Context: owner wants to see which radio IDs were last on which talkgroup, so an 
 3. Talkgroup -> radios view: select a TG row to list radios heard on it (last heard, count).
 4. Live call log, Unitrunker style (owner reference): a scrolling window, one line per call as it is decoded: time / TGID (alias) / RID (alias) / frequency / slot / encrypted, newest on top, saved to a daily CSV. P25 first (grants + voice LDU source), DMR/Cap+ next.
 5. Alias helper: when naming a radio, suggest the agency from its most-used TG alias.
+=== Owner notes (Dec 16): Railroad units table follow-ups (PLANNED - waiting for the owner's build go) ===
+1. Moving column marker: if the EOT motion flag changed at any point during the current pass (moving -> stopped or stopped -> moving), show the last value with an asterisk, e.g. 'yes*' / 'no*'; tooltip: 'Motion changed during this pass (stopped or started at least once)'. No stop duration needed (owner). Reset each new pass.
+2. Optional (Claude suggestions, owner to confirm): pass-duration column; pass gap (10 min) as a setting for the LDL that sits in town.
