@@ -375,3 +375,16 @@ Preset bar (combo + Tune + Edit presets) on Commercial > POCSAG / FLEX, from ban
 - External radio via audio interface (no RF spectrum): slider shows 'Using radio's squelch'.
 - Migration: existing manual threshold converts to a gap above the current floor (e.g. -35 with floor -41.7 -> ~7 dB); existing auto margin carries over as-is.
 - Update the self-tests (ReceiverRefinementTests auto squelch checks, MainWindow receiver smoke) and the help text.
+
+=== Owner request (Dec 16, 18:57): Cellular survey - find wideband carriers + visual display (APPROVED - PLANNED; not built, waiting for the build go) ===
+Found live (Dec 16, HackRF 20 MS/s at 881.5): a clear ~10 MHz LTE/NR downlink 880.0-890.0 MHz and a narrower cluster 890.5-891.5 on the spectrum, but the survey list showed only 0.5 kHz spikes (spurs at 880.000, 887.500 etc.) because it thresholds single bins; a wideband carrier spreads its power over thousands of bins.
+Detection fix:
+- Average bins into ~100 kHz slices before comparing with the floor; floor from the quietest slices (not single bins).
+- Merge neighbouring slices into one range (bridge gaps < ~200 kHz); drop ranges narrower than ~25 kHz in cell bands (spurs), optionally list them separately as 'narrow / spur'.
+- Report each range with width and level: '880.0-890.0 MHz - 10.0 MHz wide - -47 dB (+16 over floor)'.
+- Band sweep: if the selected band is wider than the capture (e.g. PCS 65 MHz, 850 25 MHz), step the HackRF across the band automatically (listen-only) and stitch the result; show coverage.
+Visual redesign (replace the text list):
+- Band bar graph across the full reference band: averaged level per slice, floor line, threshold line, detected carriers as shaded blocks labelled with width; un-captured parts greyed.
+- Waterfall-style history strip under it (occupancy over time) so intermittent carriers show.
+- Small table below: Start / End / Width / Level / Over floor / First seen / Last seen; click a row to centre the spectrum on it.
+- Optional CSV export of the table. Downlink only, energy only - no cell or phone identity (IMSI declined).
