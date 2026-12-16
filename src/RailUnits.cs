@@ -100,12 +100,14 @@ internal static class RailUnits
     private static void Touch(int unit, DateTimeOffset now, bool isHot, int? psig, int? motion)
     {
         if (!units.TryGetValue(unit, out var e)) { if (units.Count >= MaxUnits) return; e = new() { Unit = unit, First = now, Last = now }; units[unit] = e; }
-        if (e.Count == 0 || now - e.Last > Pass) e.Passes++;
+        if (e.Count == 0 || now - e.Last > Pass) { e.Passes++; e.PassMaxPsig = null; e.PassMinPsig = null; e.PassStopped = false; }
         string day = now.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         if (day != e.LastDay) { e.Days++; e.LastDay = day; }
         e.Count++; if (now > e.Last) e.Last = now; if (now < e.First) e.First = now;
         if (isHot) { e.Hot = true; if (e.LastHot is not { } h || now > h) e.LastHot = now; }
-        else { e.Eot = true; if (e.LastEot is not { } t || now > t) e.LastEot = now; if (psig.HasValue) e.Psig = psig; if (motion.HasValue) e.Motion = motion; }
+        else { e.Eot = true; if (e.LastEot is not { } t || now > t) e.LastEot = now; if (psig.HasValue) e.Psig = psig; if (motion.HasValue) e.Motion = motion;
+            if (psig is int p) { e.PassMaxPsig = Math.Max(e.PassMaxPsig ?? p, p); e.PassMinPsig = Math.Min(e.PassMinPsig ?? p, p); }
+            if (motion == 0) e.PassStopped = true; }
         unitsDirty = unitFile != null; UnitsVersion++;
     }
 

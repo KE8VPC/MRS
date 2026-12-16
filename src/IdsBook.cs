@@ -17,6 +17,8 @@ public sealed class IdEntry
  public string LastHeard=>Last?.ToLocalTime().ToString("yyyy-MM-dd HH:mm")??"";
  // 0.58.0 (owner, Dec 15): when a radio was last heard on each talkgroup (or private call), and how often.
  public Dictionary<string,RelatedStat>? RelatedLog{get;set;}
+ // 0.59.0: play the alert sound when this talkgroup or radio is heard (Call log).
+ public bool Alert{get;set;}
  [JsonIgnore]public string LastTg{get;set;}="";[JsonIgnore]public string RelatedView{get;set;}="";
  internal string Key=>IdsBook.Key(System,Kind,Id);
 }

@@ -30,6 +30,7 @@ public sealed class CallRow
     public string Slot { get; set; } = "";
     public string Encrypted { get; set; } = "";
     public long Count { get; set; } = 1;
+    public bool Alerted { get; set; }
     public string Time => First.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture);
     public string LastTime => Last.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture);
     public string Talkgroup => TgAlias.Length > 0 ? $"{Tg} ({TgAlias})" : Tg;
@@ -121,12 +122,15 @@ public partial class MainWindow
         Button("Clear view", () => { callRows.Clear(); callBook.Rows.Clear(); });
         Button("Open log folder", () => { Directory.CreateDirectory(CallLogFolder); System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = CallLogFolder, UseShellExecute = true }); });
         top.Children.Add(callStatus);
+        top.Children.Add(AlertSoundPicker());
         callStatus.Text = "One line per call from validated P25 grants and DMR / Capacity Plus voice, newest on top. Each day is saved to call-log\\calls-<date>.csv on this PC only.";
         foreach (var (title, path, width) in new[] { ("Time", "Time", 70.0), ("Last", "LastTime", 70), ("Talkgroup", "Talkgroup", 190), ("Radio ID", "RadioId", 200), ("MHz", "MHz", 95), ("Slot", "Slot", 42), ("Enc", "Encrypted", 42), ("Count", "Count", 52), ("Protocol", "Protocol", 60), ("System", "System", 0) })
             callGrid.Columns.Add(new DataGridTextColumn { Header = title, Binding = new Binding(path), Width = width > 0 ? new DataGridLength(width) : new DataGridLength(1, DataGridLengthUnitType.Star) });
         var view = CollectionViewSource.GetDefaultView(callRows);
         view.Filter = o => o is CallRow r && (callFilter.Text.Trim() is not { Length: > 0 } q || r.Talkgroup.Contains(q, StringComparison.OrdinalIgnoreCase) || r.RadioId.Contains(q, StringComparison.OrdinalIgnoreCase) || r.System.Contains(q, StringComparison.OrdinalIgnoreCase));
         callGrid.ItemsSource = view; callFilter.TextChanged += (_, _) => view.Refresh();
+        var alertRow = new Style(typeof(DataGridRow)); var hit = new DataTrigger { Binding = new Binding(nameof(CallRow.Alerted)), Value = true };
+        hit.Setters.Add(new Setter(BackgroundProperty, new SolidColorBrush(Color.FromRgb(255, 200, 87)))); alertRow.Triggers.Add(hit); callGrid.RowStyle = alertRow;
         body.Children.Add(callGrid);
         // Added after every other Commercial sub-tab is built, so existing sub-tabs keep their places.
         Dispatcher.BeginInvoke(() => ((TabControl)ProfessionalTab.Content).Items.Add(new TabItem { Header = "Call log", Content = body }), DispatcherPriority.Loaded);
@@ -141,6 +145,11 @@ public partial class MainWindow
         {
             var (row, fresh) = callBook.Observe(e, (system, kind, id) => ids.Alias(system, kind, id));
             changed = true;
+            if (!row.Alerted)
+            {
+                bool tgWatch = ids.Find(row.System, "Talkgroup", row.Tg)?.Alert == true, radioWatch = row.Radio.Length > 0 && ids.Find(row.System, "Radio", row.Radio)?.Alert == true;
+                if (tgWatch || radioWatch) { row.Alerted = true; RaiseAlert($"call|{row.System}|{row.Tg}|{row.Radio}|{row.First.Ticks}", $"Call TG {row.Talkgroup}" + (row.Radio.Length > 0 ? $" from {row.RadioId}" : "")); }
+            }
             if (!fresh) continue;
             string day = row.First.ToLocalTime().ToString("yyyyMMdd", CultureInfo.InvariantCulture); if (day != callDay) { callDay = day; callsToday = 0; } callsToday++;
             try { CallLogBook.AppendCsv(CallLogFolder, row); } catch (Exception ex) { error = "Call log file: " + ex.Message; }

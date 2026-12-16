@@ -23,14 +23,32 @@ public sealed class RailUnitEntry
     public DateTimeOffset? LastEot { get; set; }
     public int? Psig { get; set; }
     public int? Motion { get; set; }
+    // 0.59.0: per pass (reset when a new pass starts): highest/lowest EOT pressure and whether it reported "not moving".
+    public int? PassMaxPsig { get; set; }
+    public int? PassMinPsig { get; set; }
+    public bool PassStopped { get; set; }
+    private bool alert;
+    public bool Alert { get => alert; set { if (alert == value) return; alert = value; RailUnits.NotesEdited(); } }
     private string notes = "";
     public string Notes { get => notes; set { string v = (value ?? "").Trim(); if (v.Length > RailUnits.NotesMax) v = v[..RailUnits.NotesMax]; if (v == notes) return; notes = v; RailUnits.NotesEdited(); } }
     [JsonIgnore] public string Type => Hot && Eot ? "HOT+EOT" : Hot ? "HOT" : "EOT";
     [JsonIgnore] public DateTime FirstLocal => First.LocalDateTime;
     [JsonIgnore] public DateTime LastLocal => Last.LocalDateTime;
     [JsonIgnore] public string LastUtc => Last.UtcDateTime.ToString("HH:mm:ss", CultureInfo.InvariantCulture) + "Z";
-    [JsonIgnore] public string PsigText => Psig?.ToString(CultureInfo.InvariantCulture) ?? "";
-    [JsonIgnore] public string Moving => Motion switch { 1 => "yes", 0 => "no", _ => "" };
+    // 0.59.0 markers (owner, Dec 16; thresholds from 49 CFR 232): amber = brakes applied (5+ psi fall in the pass),
+    // red = below 50 psi (possible emergency application or air loss); Moving amber = stopped at least once this pass.
+    [JsonIgnore] public string PsigText => Psig is int p ? (PassMinPsig is int lo && PassMaxPsig is int hi && hi - lo >= 5 ? $"{p} (low {lo})" : p.ToString(CultureInfo.InvariantCulture)) : "";
+    [JsonIgnore] public string PsigLevel => PassMinPsig is int lo && lo < 50 ? "red" : PassMaxPsig is int hi && PassMinPsig is int l2 && hi - l2 >= 5 ? "amber" : "";
+    [JsonIgnore] public string PsigTip => PsigLevel switch
+    {
+        "red" => "Rear brake pipe pressure fell below 50 psi this pass: possible emergency application or air loss (also seen on a deliberate emergency stop). EOT accuracy is +/-3 psi and only some frames are heard.",
+        "amber" => "Brakes applied this pass: rear pressure fell 5 psi or more below the pass high.",
+        _ => "Rear brake pipe pressure from the EOT (normal road service is about 75-90 psi at the rear)."
+    };
+    [JsonIgnore] public string Moving => (Motion switch { 1 => "yes", 0 => "no", _ => "" }) + (PassStopped ? " ●" : "");
+    [JsonIgnore] public string MovingLevel => PassStopped ? "amber" : "";
+    [JsonIgnore] public string MovingTip => PassStopped ? "Stopped at least once during this pass." : "EOT motion flag (latest).";
+    [JsonIgnore] public string CountTip => $"{Count} frame{(Count == 1 ? "" : "s")} heard in total";
 }
 
 internal static partial class RailUnitsStore

@@ -37,6 +37,7 @@ public partial class MainWindow
    if(path is "System" or "Notes" or "RelatedView" or "Frequencies" or "LastTg"){var cell=new Style(typeof(TextBlock));cell.Setters.Add(new Setter(TextBlock.TextTrimmingProperty,TextTrimming.CharacterEllipsis));cell.Setters.Add(new Setter(FrameworkElement.ToolTipProperty,new Binding(path)));column.ElementStyle=cell;}
    idsGrid.Columns.Add(column);}
   string? suggested=null;
+  {var alertCol=new DataGridTemplateColumn{Header="Alert",Width=46,SortMemberPath="Alert"};var cb=new FrameworkElementFactory(typeof(CheckBox));cb.SetBinding(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty,new Binding("Alert"){Mode=BindingMode.TwoWay,UpdateSourceTrigger=UpdateSourceTrigger.PropertyChanged});cb.SetValue(HorizontalAlignmentProperty,HorizontalAlignment.Center);cb.SetValue(ToolTipProperty,"Play the alert sound when this talkgroup or radio is heard (Call log)");cb.AddHandler(System.Windows.Controls.Primitives.ButtonBase.ClickEvent,new RoutedEventHandler((_,_)=>{book.Touched();idsShownVersion=book.Version;}));alertCol.CellTemplate=new DataTemplate{VisualTree=cb};idsGrid.Columns.Insert(3,alertCol);}
   idsGrid.BeginningEdit+=(_,_)=>idsEditing=true;
   idsGrid.CellEditEnding+=(_,e)=>{idsEditing=false;
    // 0.58.0: a suggested alias that was cancelled is not kept.

@@ -34,6 +34,7 @@ public partial class MainWindow
     {
         // Units history, shared with every receiver window; only normal launches use the real file.
         if (!diagnosticWorkspace && Environment.GetCommandLineArgs().Length <= 1) RailUnits.Attach(RailUnitsStore.DefaultFile);
+        LoadAlertSettings();
         Closed += (_, _) => RailUnits.SaveUnits();
         railMessages.HideStatusHelp();
         railMessages.SetColumnWidth("Protocol", 105);
@@ -50,16 +51,36 @@ public partial class MainWindow
         railMovements.IsReadOnly = false; railMovements.CanUserSortColumns = true; railMovements.SelectionMode = DataGridSelectionMode.Extended;
         railMovements.MaxHeight = 220;
         railMovements.Columns.Clear();
-        void Column(string header, string path, double width, string? format = null, bool edit = false)
+        void Column(string header, string path, double width, string? format = null, bool edit = false, string? level = null, string? tip = null, string? sort = null)
         {
             var binding = new Binding(path) { Mode = edit ? BindingMode.TwoWay : BindingMode.OneWay, UpdateSourceTrigger = edit ? UpdateSourceTrigger.LostFocus : UpdateSourceTrigger.Default, StringFormat = format };
-            var col = new DataGridTextColumn { Header = header, Binding = binding, IsReadOnly = !edit, SortMemberPath = path, Width = width > 0 ? new DataGridLength(width) : new DataGridLength(1, DataGridLengthUnitType.Star) };
+            var col = new DataGridTextColumn { Header = header, Binding = binding, IsReadOnly = !edit, SortMemberPath = sort ?? path, Width = width > 0 ? new DataGridLength(width) : new DataGridLength(1, DataGridLengthUnitType.Star) };
             if (edit) { var style = new Style(typeof(TextBox)); style.Setters.Add(new Setter(TextBox.MaxLengthProperty, RailUnits.NotesMax)); col.EditingElementStyle = style; }
+            if (level != null)
+            {
+                // 0.59.0: amber / red cells (owner: color stands out at a glance; the dot keeps it readable without color).
+                var cell = new Style(typeof(DataGridCell));
+                if (tip != null) cell.Setters.Add(new Setter(ToolTipProperty, new Binding(tip)));
+                foreach (var (value, color) in new[] { ("amber", Color.FromRgb(255, 200, 87)), ("red", Color.FromRgb(255, 120, 110)) })
+                {
+                    var trigger = new DataTrigger { Binding = new Binding(level), Value = value };
+                    trigger.Setters.Add(new Setter(BackgroundProperty, new SolidColorBrush(color))); trigger.Setters.Add(new Setter(ForegroundProperty, Brushes.Black));
+                    cell.Triggers.Add(trigger);
+                }
+                col.CellStyle = cell;
+            }
             railMovements.Columns.Add(col);
         }
-        Column("Unit #", "Unit", 70); Column("Type", "Type", 70); Column("Count", "Count", 58); Column("Passes", "Passes", 58); Column("Days", "Days", 48);
+        var alertCol = new DataGridTemplateColumn { Header = "Alert", Width = 46, SortMemberPath = nameof(RailUnitEntry.Alert) };
+        var check = new FrameworkElementFactory(typeof(CheckBox));
+        check.SetBinding(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, new Binding(nameof(RailUnitEntry.Alert)) { Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged });
+        check.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Center); check.SetValue(ToolTipProperty, "Play the alert sound when this unit starts a new pass");
+        alertCol.CellTemplate = new DataTemplate { VisualTree = check };
+        railMovements.Columns.Add(alertCol);
+        Column("Unit #", "Unit", 70); Column("Type", "Type", 70); Column("Passes", "Passes", 58); Column("Days", "Days", 48);
         Column("First seen", "FirstLocal", 105, "MM-dd HH:mm"); Column("Last seen", "LastLocal", 120, "MM-dd HH:mm:ss"); Column("Last UTC", "LastUtc", 78);
-        Column("psig", "PsigText", 48); Column("Moving", "Moving", 58); Column("Notes (yours)", "Notes", 0, edit: true);
+        Column("psig", "PsigText", 86, level: "PsigLevel", tip: "PsigTip", sort: "Psig"); Column("Moving", "Moving", 64, level: "MovingLevel", tip: "MovingTip"); Column("Notes (yours)", "Notes", 0, edit: true);
+        var rowStyle = new Style(typeof(DataGridRow)); rowStyle.Setters.Add(new Setter(ToolTipProperty, new Binding(nameof(RailUnitEntry.CountTip)))); railMovements.RowStyle = rowStyle;
         railMovements.BeginningEdit += (_, _) => railUnitEditing = true;
         railMovements.CellEditEnding += (_, _) => { railUnitEditing = false; Dispatcher.BeginInvoke(() => RailUnits.SaveUnits(), System.Windows.Threading.DispatcherPriority.Background); };
         railUnitView = (ListCollectionView)CollectionViewSource.GetDefaultView(railUnitRows);
@@ -71,6 +92,9 @@ public partial class MainWindow
         var panel = new StackPanel();
         var top = new WrapPanel();
         top.Children.Add(railUnitRange); top.Children.Add(railUnitCount);
+        var newPass = new CheckBox { Content = "Alert on every new train", IsChecked = alertSettings.RailNewPass, Foreground = Brushes.Gainsboro, VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 4, 10, 0), ToolTip = "Play the alert sound whenever any HOT or EOT unit starts a new pass (Alert column = only chosen units)" };
+        newPass.Click += (_, _) => { alertSettings = alertSettings with { RailNewPass = newPass.IsChecked == true }; SaveAlertSettings(); };
+        top.Children.Add(newPass);
         top.Children.Add(new TextBlock { Text = "Click a column to sort (Passes or Days = frequent fliers). Type in Notes to keep manifest or other info with the unit.", Foreground = Brushes.LightSteelBlue, VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap });
         panel.Children.Add(top); panel.Children.Add(railMovements);
         var share = new WrapPanel(); share.Children.Add(railShareButton); share.Children.Add(railShareStatus); panel.Children.Add(share);
@@ -102,9 +126,28 @@ public partial class MainWindow
         railUnitCount.Text = $"{shown} of {all.Length} unit{(all.Length == 1 ? "" : "s")}" + (RailUnits.UnitsError.Length > 0 ? " · " + RailUnits.UnitsError : "");
     }
 
+    private readonly Dictionary<int, int> railSeenPasses = [];
+    private int railAlertVersion = -1;
+    private bool railAlertPrimed;
+    // 0.59.0: alert when a watched unit (or any unit, if chosen) starts a new pass. History loaded at start does not alert.
+    private void CheckRailAlerts()
+    {
+        if (RailUnits.UnitsVersion == railAlertVersion) return; railAlertVersion = RailUnits.UnitsVersion;
+        foreach (var u in RailUnits.Units())
+        {
+            bool seen = railSeenPasses.TryGetValue(u.Unit, out int before);
+            railSeenPasses[u.Unit] = u.Passes;
+            if (!railAlertPrimed || (seen && u.Passes <= before)) continue;
+            if (u.Alert || alertSettings.RailNewPass)
+                RaiseAlert($"rail|{u.Unit}|{u.Passes}", $"Rail {u.Type} {u.Unit} heard" + (u.Notes.Length > 0 ? " (" + u.Notes + ")" : ""), 600);
+        }
+        railAlertPrimed = true;
+    }
+
     private void TickRailBoard()
     {
         RefreshRailUnits();
+        CheckRailAlerts();
         long now = Environment.TickCount64;
         if (now >= nextRailUnitsSave) { nextRailUnitsSave = now + 10_000; RailUnits.SaveUnits(); }
         TickRailAuto(now);
@@ -163,5 +206,5 @@ public partial class MainWindow
             RailAutoTune(railCycle.Hz(stage));
         }
     }
-    private string RailAutoStatus(long now) => railAutoOn ? " · " + railCycle.Describe(now, Interlocked.Read(ref railEotTick)) : railAutoNote.Length > 0 ? " · Auto " + railAutoNote : "";
+    private string RailAutoStatus(long now) => (railAutoOn ? " · " + railCycle.Describe(now, Interlocked.Read(ref railEotTick)) : railAutoNote.Length > 0 ? " · Auto " + railAutoNote : "") + RecentAlert("Rail ");
 }
