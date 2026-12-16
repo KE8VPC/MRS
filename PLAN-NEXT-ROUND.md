@@ -348,3 +348,11 @@ Design:
 - FT8 / WSPR / JS8: add the external-radio audio+PTT path alongside the existing HackRF path.
 - Safety: listen-before-talk (busy channel check via the receiver), hard TX timeout, STOP TX always visible, TX log, nothing auto-transmits at launch. HackRF note: very low power and harmonics need an external band-pass / low-pass filter for clean on-air use (Part 97 spurious emission limits).
 Owner clarification (Dec 16, 18:20): HackRF TX is for proof-of-concept testing only; real use is the external radio via Digirig (sound card + serial PTT) or VOX. Build order: external-radio path first-class (profiles, PTT, levels, timers); HackRF TX stays a labelled test path (low power, filter required), not the default for beacons / two-way iGate.
+=== Owner question (Dec 16, 18:22): offline maps for Aviation and every module that maps (PLANNED - proposal, owner to confirm) ===
+Today: (a) embedded Natural Earth world basemap, always offline but coarse; (b) optional local GeoJSON road/place detail (e.g. public Census roads for Auglaize County) for Aviation and Fox Hunt, fully offline; (c) OpenStreetMap street tiles cached only as viewed (%LOCALAPPDATA%\MRS\MapTiles, 2048 tiles, 7-day expiry). Gap: when the internet drops, expired cached tiles are re-requested and fail, and unticking 'Online street map' ignores the cache entirely.
+Constraint: tile.openstreetmap.org forbids pre-downloading / 'save area for offline' (OSMF Tile Usage Policy); MRS must keep fetching only what is viewed. Offline must come from data downloads that allow it.
+Proposal:
+1. Stale-cache fallback: if a tile fetch fails (or online maps are off), show the cached tile even if expired, marked 'cached'. No new downloads.
+2. 'Offline area' builder: pick counties/state once; MRS downloads public data that permits offline use and builds the local detail layer it already renders: US Census TIGER/Line roads, rail lines, water, places (public domain) and/or an OpenStreetMap regional extract (Geofabrik, ODbL with attribution) incl. railways, airports/runways, towers. Stored under the data folder; never packaged.
+3. Optional: import MBTiles raster/vector packs from a provider that explicitly allows offline use, or self-rendered.
+4. Shared map component so Aviation, Fox Hunt, Railroad (if mapped), APRS, cell survey and future maps all use the same offline layers and settings.
