@@ -385,7 +385,8 @@ internal static class ClaudeTheme
 
     private static bool IsLight(Brush? brush) => brush is SolidColorBrush s && s.Color.A > 200 && 0.299 * s.Color.R + 0.587 * s.Color.G + 0.114 * s.Color.B > 170;
 
-    private static void Darken(DataGrid grid)
+    // 0.59.1: also called directly for tables with their own row/cell colouring (Railroad units, Call log), which the automatic pass skips.
+    internal static void Darken(DataGrid grid)
     {
         grid.Background = Hex("#0F1722");
         grid.RowBackground = Hex("#131D2A");

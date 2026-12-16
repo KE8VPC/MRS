@@ -129,8 +129,8 @@ public partial class MainWindow
         var view = CollectionViewSource.GetDefaultView(callRows);
         view.Filter = o => o is CallRow r && (callFilter.Text.Trim() is not { Length: > 0 } q || r.Talkgroup.Contains(q, StringComparison.OrdinalIgnoreCase) || r.RadioId.Contains(q, StringComparison.OrdinalIgnoreCase) || r.System.Contains(q, StringComparison.OrdinalIgnoreCase));
         callGrid.ItemsSource = view; callFilter.TextChanged += (_, _) => view.Refresh();
-        var alertRow = new Style(typeof(DataGridRow)); var hit = new DataTrigger { Binding = new Binding(nameof(CallRow.Alerted)), Value = true };
-        hit.Setters.Add(new Setter(BackgroundProperty, new SolidColorBrush(Color.FromRgb(255, 200, 87)))); alertRow.Triggers.Add(hit); callGrid.RowStyle = alertRow;
+        var alertRow = new Style(typeof(DataGridRow), callGrid.TryFindResource(typeof(DataGridRow)) as Style); var hit = new DataTrigger { Binding = new Binding(nameof(CallRow.Alerted)), Value = true };
+        hit.Setters.Add(new Setter(BackgroundProperty, new SolidColorBrush(Color.FromRgb(255, 200, 87)))); hit.Setters.Add(new Setter(ForegroundProperty, Brushes.Black)); alertRow.Triggers.Add(hit); callGrid.RowStyle = alertRow; ClaudeTheme.Darken(callGrid);
         body.Children.Add(callGrid);
         // Added after every other Commercial sub-tab is built, so existing sub-tabs keep their places.
         Dispatcher.BeginInvoke(() => ((TabControl)ProfessionalTab.Content).Items.Add(new TabItem { Header = "Call log", Content = body }), DispatcherPriority.Loaded);

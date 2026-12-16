@@ -59,7 +59,7 @@ public partial class MainWindow
             if (level != null)
             {
                 // 0.59.0: amber / red cells (owner: color stands out at a glance; the dot keeps it readable without color).
-                var cell = new Style(typeof(DataGridCell));
+                var cell = new Style(typeof(DataGridCell), railMovements.TryFindResource(typeof(DataGridCell)) as Style);
                 if (tip != null) cell.Setters.Add(new Setter(ToolTipProperty, new Binding(tip)));
                 foreach (var (value, color) in new[] { ("amber", Color.FromRgb(255, 200, 87)), ("red", Color.FromRgb(255, 120, 110)) })
                 {
@@ -80,7 +80,7 @@ public partial class MainWindow
         Column("Unit #", "Unit", 70); Column("Type", "Type", 70); Column("Passes", "Passes", 58); Column("Days", "Days", 48);
         Column("First seen", "FirstLocal", 105, "MM-dd HH:mm"); Column("Last seen", "LastLocal", 120, "MM-dd HH:mm:ss"); Column("Last UTC", "LastUtc", 78);
         Column("psig", "PsigText", 86, level: "PsigLevel", tip: "PsigTip", sort: "Psig"); Column("Moving", "Moving", 64, level: "MovingLevel", tip: "MovingTip"); Column("Notes (yours)", "Notes", 0, edit: true);
-        var rowStyle = new Style(typeof(DataGridRow)); rowStyle.Setters.Add(new Setter(ToolTipProperty, new Binding(nameof(RailUnitEntry.CountTip)))); railMovements.RowStyle = rowStyle;
+        var rowStyle = new Style(typeof(DataGridRow), railMovements.TryFindResource(typeof(DataGridRow)) as Style); rowStyle.Setters.Add(new Setter(ToolTipProperty, new Binding(nameof(RailUnitEntry.CountTip)))); railMovements.RowStyle = rowStyle; ClaudeTheme.Darken(railMovements);
         railMovements.BeginningEdit += (_, _) => railUnitEditing = true;
         railMovements.CellEditEnding += (_, _) => { railUnitEditing = false; Dispatcher.BeginInvoke(() => RailUnits.SaveUnits(), System.Windows.Threading.DispatcherPriority.Background); };
         railUnitView = (ListCollectionView)CollectionViewSource.GetDefaultView(railUnitRows);
