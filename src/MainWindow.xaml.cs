@@ -35,6 +35,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         InitializeWorkspaceLayout();
         InitializeBroadcastWorkspace();
+        InitializeHeardStations();
         SliderWheel.Enable(RfSquelchSlider,.5);
         SliderWheel.Enable(SquelchSlider,.5);
         SliderWheel.Enable(VolumeSlider,.01);
@@ -615,7 +616,7 @@ public partial class MainWindow : Window
         Stop(); await RenderHackRfSmoke(Capture); await RenderSamplingSmoke(Capture); await RenderBroadcastSmoke(Capture); await RenderPacketSmoke(Capture); await RenderP25Smoke(Capture); await RenderSubaudibleSmoke(Capture); await RenderDualReceiverSmoke(Capture);
         await RenderSpectrumDetailSmoke(Capture);
         await RenderActivitySmoke(Capture);
-        await RenderPagingSmoke(Capture); await RenderCellularSurveySmoke(Capture);
+        await RenderPagingSmoke(Capture); await RenderCellularSurveySmoke(Capture); await RenderHeardStationsSmoke(Capture);
         await RenderVoiceIdSmoke(Capture);
         await RenderDigitalVoiceSmoke(Capture);
         RenderFilePlanSmoke(Capture);

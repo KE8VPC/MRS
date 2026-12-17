@@ -29,6 +29,9 @@ public sealed class TvPanel : UserControl
     internal Func<TvCapture?>? CurrentCapture;
     internal Func<long,Task>? Tune;
     internal event Action<bool>? Active;
+    // 0.60.0: Broadcast > Heard stations records TV stations (RF channel, service names) when programs are read.
+    internal event Action<long,string[]>? ProgramsFound;
+    private long readStationHz;
     public TvPanel()
     {
         var root=new DockPanel{Margin=new Thickness(12)};var top=new StackPanel();DockPanel.SetDock(top,Dock.Top);root.Children.Add(top);
@@ -110,7 +113,7 @@ public sealed class TvPanel : UserControl
             capture.Validate();
         }
         catch(Exception ex){state.Text=ex.Message;return;}
-        var save=new SaveFileDialog{Filter="TV transport stream|*.ts",FileName=$"MRS-TV-{capture.Station/1000000.0:0.000}-{DateTime.Now:yyyyMMdd-HHmmss}.ts"};if(save.ShowDialog()!=true)return;
+        readStationHz=capture.Station;var save=new SaveFileDialog{Filter="TV transport stream|*.ts",FileName=$"MRS-TV-{capture.Station/1000000.0:0.000}-{DateTime.Now:yyyyMMdd-HHmmss}.ts"};if(save.ShowDialog()!=true)return;
         if(recording!=null&&string.Equals(Path.GetFullPath(recording),Path.GetFullPath(save.FileName),StringComparison.OrdinalIgnoreCase)){state.Text="Choose a different output file.";return;}
         ClosePlayer();output=null;working=save.FileName+"."+Guid.NewGuid()+".partial.ts";goodPackets=0;play.IsEnabled=programs.IsEnabled=watch.IsEnabled=false;
         program.Items.Clear();program.Items.Add(new TvProgram(0,"First available program"));program.SelectedIndex=0;
@@ -168,6 +171,8 @@ public sealed class TvPanel : UserControl
             foreach(var item in json.RootElement.GetProperty("programs").EnumerateArray())
             {int id=item.GetProperty("program_id").GetInt32();string name=$"Program {id}";if(item.TryGetProperty("tags",out var tags)&&tags.TryGetProperty("service_name",out var label))name+=" · "+label.GetString();program.Items.Add(new TvProgram(id,name));}
             program.SelectedIndex=0;
+            var names=program.Items.OfType<TvProgram>().Where(p=>p.Id>0).Select(p=>p.Name.Contains(" · ")?p.Name[(p.Name.IndexOf(" · ",StringComparison.Ordinal)+3)..]:"").ToArray();
+            if(readStationHz>0&&names.Length>0)ProgramsFound?.Invoke(readStationHz,names);
         }
         catch(Exception ex){state.Text="Program list: "+ex.Message;}
         finally{programs.IsEnabled=output!=null||liveActive&&goodPackets>0;}

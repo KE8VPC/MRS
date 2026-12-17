@@ -35,6 +35,7 @@ public partial class MainWindow
         if (state == null) { BroadcastStatus.Text = "Waiting for composite signal"; BroadcastData.Text = "RDS: searching · HD: recording preview in HD Radio tab"; BroadcastPlot.Clear(); BroadcastWaveform.SetAudio(null); return; }
         var rds = receiver.Rds;
         BroadcastData.Text = rds?.Pi is not { } pi || rds.AgeSeconds > 10 ? "RDS: searching · HD: recording preview in HD Radio tab" : $"RDS PI {pi:X4} · PTY {rds.Pty}: {(RdsRegion.SelectedIndex == 0 ? RbdsTypes : RdsTypes)[rds.Pty]} · {(!string.IsNullOrEmpty(rds.Ps) ? rds.Ps : "station name pending")} · {rds.Groups} valid groups\n{rds.Text}";
+        ObserveFm(DateTimeOffset.UtcNow); // 0.60.0: Heard stations
         BroadcastStatus.Text = $"Pilot {(state.Pilot ? "detected" : "searching")} · lock {(state.Locked ? "yes" : "no")} · {(state.Stereo ? "STEREO" : ForceMonoBox.IsChecked == true ? "FORCED MONO" : "MONO")} · L {state.LeftDb:F1} / R {state.RightDb:F1} dBFS{(state.Clipped ? " · CLIPPING" : "")}";
         LeftMeter.Value = Math.Clamp(state.LeftDb, -90, 0); RightMeter.Value = Math.Clamp(state.RightDb,-90,0);
         if (!ReferenceEquals(shownBroadcast,state))
