@@ -37,6 +37,10 @@ internal static class HeardStationsTests
         var fm = list[0];
         check(list.Count == 3 && fm.Callsign == "WKSW" && fm.Name == "KISS FM" && fm.Info == "Top 40 · stereo" && fm.Rating == "fair" && fm.LastSeen == t0.AddMinutes(1) && fm.FirstSeen == t0
               && fm.Station == "101.7 MHz" && list[1].Station == "1150 kHz" && list[2].Station == "RF 9", "Heard stations merge per kind and tuning; empty fields never erase known ones");
+        var saved = new HeardStation { Kind = "FM", Tuning = 99500, Rating = "fair", Info = "Education", Pty = 5, Stereo = true };
+        HeardStations.Normalize(saved);
+        check(HeardStations.FmInfo(10, true) == "Country · stereo" && HeardStations.FmInfo(0, false) == "" && saved.Info == "Rock · stereo",
+            "FM details always use US RBDS programme types (code 10 = Country, 5 = Rock), and saved entries are corrected from the code");
         list[1].Callsign = "<bad>";
         string body = HeardStations.Body(list).ToJsonString();
         check(body.Contains("\"kind\":\"FM\",\"tuning\":101700,\"rating\":\"fair\",\"last_seen\":" + t0.AddMinutes(1).ToUnixTimeSeconds() + ",\"callsign\":\"WKSW\",\"name\":\"KISS FM\"")

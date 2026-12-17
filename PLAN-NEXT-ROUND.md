@@ -415,3 +415,6 @@ One 'Scan band' button on Broadcast > Heard stations with FM / AM / TV choices, 
 - TV (HackRF only; RF 2-36 = 54-88, 174-216, 470-608 MHz, ~15 steps): ATSC 1.0 confirmed by the pilot (309.44 kHz above the lower channel edge, TvBandPlan pilot); full 6 MHz energy without pilot = 'likely ATSC 3.0' (not decodable). Optional name read: run the TV decoder 15-30 s per confirmed channel for service names (needs the TV runtime).
 - RTL-SDR: FM only (no 6 MHz TV capture, AM needs direct sampling).
 - Reuse: cellular survey stepping / median slices, Heard stations Observe, LiveTune; ratings strong / fair / weak.
+
+=== Owner report (Dec 17, 14:08): Heard stations FM details wrong when the display was set to RDS - FIXED in source (ships with the next build) ===
+Heard stations now always use US RBDS for programme type and callsign, independent of the RDS / RBDS display choice; the raw PTY code and stereo flag are saved so existing entries are corrected on load (and on the next hearing). Station names (PS) were never affected.

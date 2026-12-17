@@ -24,6 +24,9 @@ internal sealed class HeardStation
     public string Info { get; set; } = "";
     public string Channel { get; set; } = "";
     public string Rating { get; set; } = "weak";
+    // 0.60.1 (owner, Dec 17): raw programme-type code and stereo, so FM details are always rebuilt with US (RBDS) names.
+    public int? Pty { get; set; }
+    public bool Stereo { get; set; }
     public DateTimeOffset FirstSeen { get; set; }
     public DateTimeOffset LastSeen { get; set; }
     [JsonIgnore] public string Station => Kind switch
@@ -52,6 +55,14 @@ internal static class HeardStations
         return new string([first, (char)('A' + n / 676), (char)('A' + n / 26 % 26), (char)('A' + n % 26)]);
     }
 
+    /// <summary>US RBDS programme-type names (NRSC-4). Heard stations always use these, whatever the RDS / RBDS display setting.</summary>
+    internal static readonly string[] RbdsPty = ["None", "News", "Information", "Sports", "Talk", "Rock", "Classic rock", "Adult hits", "Soft rock", "Top 40", "Country", "Oldies", "Soft", "Nostalgia", "Jazz", "Classical",
+        "Rhythm and blues", "Soft R&B", "Foreign language", "Religious music", "Religious talk", "Personality", "Public", "College", "Spanish talk", "Spanish music", "Hip hop", "Unassigned", "Unassigned", "Weather", "Emergency test", "Emergency"];
+    internal static string FmInfo(int? pty, bool stereo) =>
+        string.Join(" · ", new[] { pty is > 0 and < 32 ? RbdsPty[pty.Value] : "", stereo ? "stereo" : "" }.Where(x => x.Length > 0));
+    /// <summary>Rebuilds FM details from the saved code (fixes entries saved while the display was set to RDS).</summary>
+    internal static void Normalize(HeardStation s) { if (s.Kind == "FM" && s.Pty != null) s.Info = FmInfo(s.Pty, s.Stereo); }
+
     internal static int? TvChannel(long stationHz)
     {
         for (int c = 2; c <= 36; c++) if (Math.Abs(TvCapture.ChannelCenter(c) - stationHz) <= 1000000) return c;
@@ -73,7 +84,7 @@ internal static class HeardStations
 
     internal static List<HeardStation> Load(string file)
     {
-        try { return File.Exists(file) ? JsonSerializer.Deserialize<List<HeardStation>>(File.ReadAllText(file))?.Where(Valid).Take(2000).ToList() ?? [] : []; }
+        try { return File.Exists(file) ? JsonSerializer.Deserialize<List<HeardStation>>(File.ReadAllText(file))?.Where(Valid).Take(2000).Select(s => { Normalize(s); return s; }).ToList() ?? [] : []; }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { return []; }
     }
     internal static void Save(string file, List<HeardStation> list)
@@ -195,11 +206,13 @@ public partial class MainWindow
         if (!decoded && !force) return;
         heardFmNext = now.AddSeconds(5);
         int khz = (int)Math.Round(ch.Frequency / 100000.0) * 100;
-        string call = rds?.Pi is { } pi && RdsRegion.SelectedIndex == 0 ? HeardStations.RbdsCallsign(pi) ?? "" : "";
-        string pty = rds is { Pi: not null } ? (RdsRegion.SelectedIndex == 0 ? RbdsTypes : RdsTypes)[Math.Clamp(rds.Pty, 0, 31)] : "";
-        string info = string.Join(" · ", new[] { pty is "None" or "" ? "" : pty, state?.Stereo == true ? "stereo" : "" }.Where(x => x.Length > 0));
+        // Always US RBDS for the list and the website (owner, Dec 17), independent of the RDS / RBDS display choice.
+        string call = rds?.Pi is { } pi ? HeardStations.RbdsCallsign(pi) ?? "" : "";
+        int? pty = rds is { Pi: not null } ? Math.Clamp(rds.Pty, 0, 31) : null;
+        bool stereo = state?.Stereo == true;
         bool known = heardStations.Any(s => s.Kind == "FM" && s.Tuning == khz);
-        HeardStations.Observe(heardStations, "FM", khz, HeardStations.Rating(StationSnr(), decoded), now, call, rds?.Ps ?? "", info);
+        var heard = HeardStations.Observe(heardStations, "FM", khz, HeardStations.Rating(StationSnr(), decoded), now, call, rds?.Ps ?? "", HeardStations.FmInfo(pty, stereo));
+        if (pty != null) { heard.Pty = pty; heard.Stereo = stereo; HeardStations.Normalize(heard); }
         if (!known || force) { SaveHeard(); RefreshHeard(); heardSaveNext = now.AddMinutes(1); }
         else if (now >= heardSaveNext) { SaveHeard(); RefreshHeard(); heardSaveNext = now.AddMinutes(1); }
     }
