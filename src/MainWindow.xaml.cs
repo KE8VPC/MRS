@@ -615,7 +615,7 @@ public partial class MainWindow : Window
         Stop(); await RenderHackRfSmoke(Capture); await RenderSamplingSmoke(Capture); await RenderBroadcastSmoke(Capture); await RenderPacketSmoke(Capture); await RenderP25Smoke(Capture); await RenderSubaudibleSmoke(Capture); await RenderDualReceiverSmoke(Capture);
         await RenderSpectrumDetailSmoke(Capture);
         await RenderActivitySmoke(Capture);
-        await RenderPagingSmoke(Capture);
+        await RenderPagingSmoke(Capture); await RenderCellularSurveySmoke(Capture);
         await RenderVoiceIdSmoke(Capture);
         await RenderDigitalVoiceSmoke(Capture);
         RenderFilePlanSmoke(Capture);

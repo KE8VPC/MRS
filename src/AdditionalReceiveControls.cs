@@ -38,7 +38,15 @@ public partial class MainWindow
     private const string RailIdle = "NFM · tune the applicable channel, then enable railroad decoding";
     private readonly ComboBox surveyBand = new() { Width=260, ItemsSource=CellularActivity.Bands, SelectedIndex=0 };
     private readonly TextBox surveyMargin = new() { Text="8", Width=56 };
-    private readonly TextBox surveyResults = new() { IsReadOnly=true, TextWrapping=TextWrapping.Wrap };
+    // 0.60.0 (owner, Dec 16): band graph + carrier table replace the text list; optional band sweep.
+    private readonly CellularBandGraph surveyGraph = new();
+    private readonly TextBlock cellSurveySummary = ModeStatus();
+    private readonly DataGrid surveyTable = new() { AutoGenerateColumns=false, IsReadOnly=true, Height=170, HeadersVisibility=DataGridHeadersVisibility.Column, SelectionMode=DataGridSelectionMode.Single, CanUserAddRows=false };
+    private readonly CheckBox surveySweep = new() { Content="Sweep whole band", Foreground=Brushes.Gainsboro, VerticalAlignment=VerticalAlignment.Center, Margin=new(6,3,6,3), ToolTip="Step the HackRF across a band wider than one capture (listen-only; retunes the receiver)." };
+    private CellularBandMap? surveyMap;
+    private long[] surveyCenters = [];
+    private int surveyStep, surveyStepFrames;
+    private long surveyStepTarget;
     private volatile bool surveyActive;
     private int activeSurveyMargin = 8;
     private (float[] Bins,long Center,int Rate,double Usable,long Stamp)? surveyFrame;
@@ -164,17 +172,37 @@ public partial class MainWindow
         BuildRailBoard(railTools,railHeader);
         monitorOrders.Add(new(railMessages.MonitorGrid,Path.Combine(dataFolder,"rail-monitor-order.json")));
 
-        AddModePage(AnalysisTabs,"Cellular survey",surveyResults,out var surveyTools,out var surveyHeader);
+        var surveyBody=new DockPanel();
+        DockPanel.SetDock(surveyGraph,Dock.Top);surveyBody.Children.Add(surveyGraph);
+        DockPanel.SetDock(cellSurveySummary,Dock.Top);surveyBody.Children.Add(cellSurveySummary);
+        foreach(var (header,path,width) in new[]{("Start – end","Range",170.0),("Width","Width",80.0),("Level","Level",70.0),("Over floor","OverFloor",80.0),("First seen","First",80.0),("Last seen","Last",80.0)})
+            surveyTable.Columns.Add(new DataGridTextColumn{Header=header,Binding=new System.Windows.Data.Binding(path),Width=width});
+        surveyTable.ToolTip="Double-click a carrier to tune to its centre.";
+        ClaudeTheme.Darken(surveyTable);
+        surveyBody.Children.Add(surveyTable);
+        AddModePage(AnalysisTabs,"Cellular survey",surveyBody,out var surveyTools,out var surveyHeader);
         ModeFields(surveyTools,("U.S. reference band",surveyBand),("Above floor dB",surveyMargin));
+        surveyTools.Children.Add(surveySweep);
         surveyHeader.Children.Add(cellularSurveyStatus);
-        cellularSurveyStatus.Text="Start a live HackRF capture. Survey measures RF activity within the current capture.";
+        cellularSurveyStatus.Text="Start a live HackRF capture. The survey measures downlink RF energy (no cell or phone identity).";
         ModeButton(surveyTools,"Start survey",()=>{
             if(!rfMode||receiver.IsReplay||!receiver.IsHackRf)throw new IOException("Start the live HackRF receiver first.");
             activeSurveyMargin=ModeNumber(surveyMargin,"Margin",3,30);
-            surveyActive=true;
+            if(surveyBand.SelectedItem is not CellularBand band)return;
+            surveyMap=new CellularBandMap(band){MarginDb=activeSurveyMargin};
+            surveyCenters=surveySweep.IsChecked==true?CellularBandMap.SweepCenters(band,Math.Min(receiver.AppliedBandwidth,receiver.AppliedRate)):[];
+            surveyStep=0;surveyStepFrames=0;surveyStepTarget=0;
+            surveyActive=true;surveyGraph.Show(surveyMap);surveyTable.ItemsSource=null;
+            if(surveyCenters.Length>1)SurveyTuneStep();
         });
-        ModeButton(surveyTools,"Stop",()=>{surveyActive=false;cellularSurveyStatus.Text="Stopped";});
-        surveyBand.SelectionChanged+=(_,_)=>{surveyResults.Clear();lastSurveyFrame=0;};
+        ModeButton(surveyTools,"Stop",()=>{surveyActive=false;surveyCenters=[];cellularSurveyStatus.Text="Stopped · results kept";});
+        ModeButton(surveyTools,"Export CSV",()=>{
+            if(surveyMap==null||surveyMap.Carriers.Count==0)throw new InvalidOperationException("No carriers to export yet.");
+            var dialog=new SaveFileDialog{Filter="CSV (*.csv)|*.csv",FileName=$"cell-survey-{DateTime.Now:yyyyMMdd-HHmm}.csv"};
+            if(dialog.ShowDialog(this)==true)File.WriteAllText(dialog.FileName,surveyMap.Csv());
+        });
+        surveyTable.MouseDoubleClick+=async (_,_)=>{if(surveyTable.SelectedItem is CellularCarrier c){surveyActive=false;surveyCenters=[];cellularSurveyStatus.Text="Survey stopped · tuning to carrier centre";await LiveTune((long)Math.Round(c.CenterHz/1000)*1000);}};
+        surveyBand.SelectionChanged+=(_,_)=>{surveyActive=false;surveyMap=null;surveyCenters=[];surveyGraph.Show(null);surveyTable.ItemsSource=null;cellSurveySummary.Text="";lastSurveyFrame=0;};
 
         receiver.Spectrum+=bins=>{
             if(!surveyActive || receiver.IsReplay || !receiver.IsHackRf)return;
@@ -361,24 +389,48 @@ public partial class MainWindow
             Environment.TickCount64-snapshot.Stamp>1500||snapshot.Center!=receiver.AppliedFrequency||
             snapshot.Rate!=receiver.AppliedRate||snapshot.Usable!=receiver.AppliedBandwidth)
         {
-            cellularSurveyStatus.Text="Waiting for a fresh live HackRF spectrum";
-            surveyResults.Clear();
+            cellularSurveyStatus.Text=surveyStepTarget!=0?"Sweeping · waiting for the HackRF to settle":"Waiting for a fresh live HackRF spectrum";
             return;
         }
-        if(snapshot.Stamp==lastSurveyFrame || surveyBand.SelectedItem is not CellularBand reference)return;
+        if(snapshot.Stamp==lastSurveyFrame||surveyMap==null)return;
         lastSurveyFrame=snapshot.Stamp;
-        var result=CellularActivity.Measure(snapshot.Bins,snapshot.Center,snapshot.Rate,snapshot.Usable,reference,activeSurveyMargin);
-        if(result==null)
+        if(surveyStepTarget!=0&&Math.Abs(snapshot.Center-surveyStepTarget)>2000)return;
+        if(!surveyMap.Update(snapshot.Bins,snapshot.Center,snapshot.Rate,snapshot.Usable,DateTimeOffset.UtcNow))
         {
-            cellularSurveyStatus.Text="The selected band is outside the usable capture. Tune into the band with Receiver or Spectrum.";
-            surveyResults.Clear();
+            cellularSurveyStatus.Text="The selected band is outside the usable capture. Tune into the band, or tick Sweep whole band.";
             return;
         }
+        surveyGraph.Show(surveyMap);
+        var selected=surveyTable.SelectedItem as CellularCarrier;
+        surveyTable.ItemsSource=surveyMap.Carriers.ToArray();
+        if(selected!=null)surveyTable.SelectedItem=surveyMap.Carriers.FirstOrDefault(c=>c.LowHz<selected.HighHz&&c.HighHz>selected.LowHz);
+        string sweep=surveyCenters.Length>1?$" · sweep step {surveyStep+1}/{surveyCenters.Length}":"";
         cellularSurveyStatus.Text=FormattableString.Invariant(
-            $"Captured {result.LowHz/1e6:F3}–{result.HighHz/1e6:F3} MHz · estimated floor {result.Floor:F1} dBFS/bin · bins ±2 around capture center excluded");
-        surveyResults.Text=result.Activity.Length==0?$"No bins in this snapshot exceeded the estimated floor by {activeSurveyMargin} dB.":
-            "Observed RF energy · approximate ranges, protocol unidentified"+Environment.NewLine+
-            string.Join(Environment.NewLine,result.Activity.Select(v=>FormattableString.Invariant(
-                $"{v.LowHz/1e6:F4}–{v.HighHz/1e6:F4} MHz · peak {v.Peak:F1} dBFS/bin")));
+            $"{surveyMap.Band} · coverage {surveyMap.Coverage:P0} · floor {surveyMap.Floor:0.0} dB · threshold +{surveyMap.MarginDb:0} dB{sweep}");
+        cellSurveySummary.Text=(surveyMap.Carriers.Count==0?$"No 100 kHz slices exceeded the floor by {surveyMap.MarginDb:0} dB yet.":
+            $"{surveyMap.Carriers.Count} carrier{(surveyMap.Carriers.Count==1?"":"s")} found (approximate edges, 100 kHz resolution; protocol and operator unidentified).")+
+            (surveyMap.SpurCount>0?$" {surveyMap.SpurCount} narrow spike{(surveyMap.SpurCount==1?"":"s")} (under 25 kHz, likely spurs) hidden.":"")+
+            (surveyMap.Coverage<.95&&surveyCenters.Length<2?" Grey areas were not captured: tick Sweep whole band to step across it.":"");
+        if(surveyCenters.Length>1&&++surveyStepFrames>=4)
+        {
+            surveyStep=(surveyStep+1)%surveyCenters.Length;
+            SurveyTuneStep();
+        }
+    }
+
+    private async void SurveyTuneStep()
+    {
+        if(!surveyActive||surveyCenters.Length==0)return;
+        surveyStepFrames=0;
+        long capture=surveyCenters[surveyStep];
+        surveyStepTarget=capture;
+        long listen=capture-(receiver.IsHackRf?receiver.Offset.Hz:0);
+        if(Math.Abs(receiver.AppliedFrequency-capture)<=2000)return;
+        await LiveTune(listen);
+        if(Math.Abs(receiver.AppliedFrequency-capture)>2000&&surveyActive)
+        {
+            // The receiver chose its own capture centre (offset rules); follow it rather than stalling.
+            surveyStepTarget=receiver.AppliedFrequency;
+        }
     }
 }
