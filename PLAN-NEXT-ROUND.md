@@ -407,3 +407,11 @@ Website side (ke8vpc.net repo; follow CLAUDE.md: no gpims/hub, no deletes, no tr
 - Members-only page 'Broadcast stations' (nav entry): table by station with grid squares and best rating per grid, kind filter (FM / AM / TV), last heard.
 - docs/api.md update; schema bump.
 === 0.60.0 (Dec 16, night): built APRS From/To + Label, POCSAG/FLEX presets, Railroad/Call log dark theme, one Squelch slider, cellular survey graph, HackRF below 1 MHz, Broadcast Heard stations + sharing. Website broadcast page NOT pushed. Still waiting: TX (external radio first), offline map areas, DPU (needs a stronger sample), rail pass-duration option. See HANDOFF-0.60.0.md. ===
+
+=== Owner request (Dec 17, 14:04): Broadcast band scan for FM, AM and HDTV feeding Heard stations (APPROVED - PLANNED; not built, waiting for the build go) ===
+One 'Scan band' button on Broadcast > Heard stations with FM / AM / TV choices, progress, Stop, 'read names' option, 'include unconfirmed' option; returns to the starting frequency; results go into Heard stations only (sharing stays manual via Share).
+- FM (HackRF 2 steps at 20 MS/s; RTL-SDR ~9 steps): measure all 100 channels (200 kHz) above the floor; then dwell 5-8 s per candidate (setting) for RDS PI/PS + stereo pilot. Confirmed = RDS or pilot, or well above the floor and not beside a much stronger station; others 'unconfirmed (energy only)'. Guard against images / intermod (HackRF) and HD Radio digital sidebands (+-130-200 kHz) being listed as stations.
+- AM (HackRF only; one capture covers 530-1700 kHz): 10 kHz channels above the floor; no names (callsign typed by the user); reduced-sensitivity note below 1 MHz.
+- TV (HackRF only; RF 2-36 = 54-88, 174-216, 470-608 MHz, ~15 steps): ATSC 1.0 confirmed by the pilot (309.44 kHz above the lower channel edge, TvBandPlan pilot); full 6 MHz energy without pilot = 'likely ATSC 3.0' (not decodable). Optional name read: run the TV decoder 15-30 s per confirmed channel for service names (needs the TV runtime).
+- RTL-SDR: FM only (no 6 MHz TV capture, AM needs direct sampling).
+- Reuse: cellular survey stepping / median slices, Heard stations Observe, LiveTune; ratings strong / fair / weak.
