@@ -334,7 +334,7 @@ Context: owner wants to see which radio IDs were last on which talkgroup, so an 
 === Owner decision (Dec 16): DMR 'Stop / return' click issue (Dec 14 live test) - PARKED as a possible fluke. Do not work on it unless it happens again; then capture the log and a screenshot first. ===
 
 === 0.59.0 (Dec 16): built alert sounds (IDs + rail units), rtl_433 update (9abb1f4), APRS-IS passcode saving; website sync verified live (pull + dry-run push); FM/RDS + HDTV only automated checks so far (live check pending). See HANDOFF-0.59.0.md. ===
-=== Owner notes (Dec 16, 18:15): APRS view columns (PLANNED - next build) ===
+=== Owner notes (Dec 16, 18:15): APRS view columns - BUILT in 0.60.0 ===
 1. Widen From (and To) so SSIDs are never clipped (KE8VPC-15 showed as KE8VPC at 55 px); full text in tooltip.
 2. Hide the Label column in the AX.25/APRS view (empty there); keep it in P25, paging and aviation.
 
@@ -363,10 +363,10 @@ Proposal:
 - Stored per user under %LOCALAPPDATA%\MRS\OfflineMaps; never packaged, never synced. Tile cache stays small (2,048) with the stale-cache fallback.
 - One shared map component for Aviation, Fox Hunt, Railroad, APRS, cell survey; each module uses whichever offline area covers the view, falling back to the world basemap.
 
-=== Owner request (Dec 16): POCSAG / FLEX standard frequencies with select-and-tune - DONE in source (not built; ships with the next build together with 1ef1e24 dark-theme fix) ===
+=== Owner request (Dec 16): POCSAG / FLEX standard frequencies with select-and-tune - BUILT in 0.60.0 (with the 1ef1e24 dark-theme fix) ===
 Preset bar (combo + Tune + Edit presets) on Commercial > POCSAG / FLEX, from bandplans/reference/paging/channels.csv (117 channels, NFM, file order = most likely active first): 152.0075 hospital/on-site; RadioReference nationwide carriers (American Messaging 929.9375 / 931.0625, SkyTel 931.9375, USA Mobility/Spok 929.5875 / 929.6125 / 929.6625 / 931.2125); 47 CFR 22.531 VHF 152.24 / 152.84 / 158.10 / 158.70; 47 CFR 90.494 shared 929 channels (5); 47 CFR 90.493 exclusive 929 channels; all 40 Part 22 931 MHz channels; Part 22 35/43 MHz low band (mostly inactive). Checks: PagingPresetTests (2 checks), self-test 2543 PASS / 0 FAIL, --ui-smoke exit 0.
 
-=== Owner request (Dec 16, 18:48): one Squelch slider replacing 'Above noise floor' + 'RF threshold' (APPROVED - PLANNED; not built, waiting for the build go) ===
+=== Owner request (Dec 16, 18:48): one Squelch slider replacing 'Above noise floor' + 'RF threshold' - BUILT in 0.60.0 ===
 - Single slider 'Squelch' = dB above the measured noise floor; always tracking (Auto squelch checkbox removed). Left = open / weak signals, right = tight / strong only. Stops: 0 Open, 3-6 Weak signals, 8-10 Normal, 15+ Strong only.
 - Status line: 'Floor X - opens at Y - channel Z - OPEN/CLOSED'. Keep Recalibrate noise floor and Show floor / threshold on spectrum.
 - Floor measured from quiet spectrum beside the channel (not the channel itself) so a constant carrier does not raise the floor and close the squelch on it.
@@ -376,7 +376,7 @@ Preset bar (combo + Tune + Edit presets) on Commercial > POCSAG / FLEX, from ban
 - Migration: existing manual threshold converts to a gap above the current floor (e.g. -35 with floor -41.7 -> ~7 dB); existing auto margin carries over as-is.
 - Update the self-tests (ReceiverRefinementTests auto squelch checks, MainWindow receiver smoke) and the help text.
 
-=== Owner request (Dec 16, 18:57): Cellular survey - find wideband carriers + visual display (APPROVED - PLANNED; not built, waiting for the build go) ===
+=== Owner request (Dec 16, 18:57): Cellular survey - find wideband carriers + visual display - BUILT in 0.60.0 (median slices, sweep, graph, history, table, CSV) ===
 Found live (Dec 16, HackRF 20 MS/s at 881.5): a clear ~10 MHz LTE/NR downlink 880.0-890.0 MHz and a narrower cluster 890.5-891.5 on the spectrum, but the survey list showed only 0.5 kHz spikes (spurs at 880.000, 887.500 etc.) because it thresholds single bins; a wideband carrier spreads its power over thousands of bins.
 Detection fix:
 - Average bins into ~100 kHz slices before comparing with the floor; floor from the quietest slices (not single bins).
@@ -389,7 +389,7 @@ Visual redesign (replace the text list):
 - Small table below: Start / End / Width / Level / Over floor / First seen / Last seen; click a row to centre the spectrum on it.
 - Optional CSV export of the table. Downlink only, energy only - no cell or phone identity (IMSI declined).
 
-=== Owner report (Dec 16, 19:01): Broadcast tab 'Tune selected' on 530 kHz does nothing (APPROVED option 2 - PLANNED; not built, waiting for the build go) ===
+=== Owner report (Dec 16, 19:01): Broadcast tab 'Tune selected' on 530 kHz does nothing - option 2 BUILT in 0.60.0 (HackRF floor 0.1 MHz) ===
 Cause: HackRF capability is 1-6000 MHz (ReceiverCapabilities.CanTune), so 530-990 kHz AM channels are refused with no clear sign on the Broadcast tab.
 Owner choice: option 2 - let the HackRF tune below its rated 1 MHz with a warning.
 - Lower the HackRF tuning floor below 1 MHz (check the lowest frequency the bundled libhackrf / firmware accepts, e.g. 0.1 MHz) and mark anything under 1 MHz 'outside HackRF rated range - reduced sensitivity' in the status line, frequency box tooltip and Session log; same note on the Broadcast tab channel list.
@@ -397,7 +397,7 @@ Owner choice: option 2 - let the HackRF tune below its rated 1 MHz with a warnin
 - Keep capture-offset / DC-spike handling working at these low frequencies (capture centre must not go below the device minimum).
 - Self-test: CanTune / warning wording for HackRF at 530 kHz and 1000 kHz; RTL-SDR and other receiver limits unchanged.
 
-=== Owner decisions (Dec 16, 19:06): share local broadcast stations on ke8vpc.net (APPROVED - PLANNED; not built, waiting for the build go; website push only when the owner says) ===
+=== Owner decisions (Dec 16, 19:06): share local broadcast stations on ke8vpc.net - BUILT in 0.60.0 (MRS); website ke8vpc.net commit 0ff9fa3 committed locally, NOT pushed (push only when the owner says) ===
 Visibility: members only (like Rail activity). Types: FM, HDTV / ATSC, AM. Quality: strong / fair / weak rating only (from SNR above floor), no raw dB. Rail: stays separate (do NOT move rail onto a shared observations route).
 MRS side:
 - Broadcast tab 'Heard stations' list, one row per station, filled as the user tunes: FM = frequency + RDS PI-derived US callsign / PS name / PTY / stereo when decoded; ATSC = RF channel + virtual channel + station name from PSIP; AM = frequency + callsign only if the user types it. Rating strong / fair / weak, first / last heard. Saved locally (%LOCALAPPDATA%\MRS), never packaged.
@@ -406,3 +406,4 @@ Website side (ke8vpc.net repo; follow CLAUDE.md: no gpims/hub, no deletes, no tr
 - api.php route for broadcast stations (own route and table, e.g. ?r=broadcast / broadcast_sightings), server-side validation per kind, write scope token like rail; member can delete own entries.
 - Members-only page 'Broadcast stations' (nav entry): table by station with grid squares and best rating per grid, kind filter (FM / AM / TV), last heard.
 - docs/api.md update; schema bump.
+=== 0.60.0 (Dec 16, night): built APRS From/To + Label, POCSAG/FLEX presets, Railroad/Call log dark theme, one Squelch slider, cellular survey graph, HackRF below 1 MHz, Broadcast Heard stations + sharing. Website broadcast page NOT pushed. Still waiting: TX (external radio first), offline map areas, DPU (needs a stronger sample), rail pass-duration option. See HANDOFF-0.60.0.md. ===
