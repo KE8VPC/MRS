@@ -396,3 +396,13 @@ Owner choice: option 2 - let the HackRF tune below its rated 1 MHz with a warnin
 - If a channel is still below what the device accepts (or another receiver's limit), Tune shows a clear message instead of doing nothing.
 - Keep capture-offset / DC-spike handling working at these low frequencies (capture centre must not go below the device minimum).
 - Self-test: CanTune / warning wording for HackRF at 530 kHz and 1000 kHz; RTL-SDR and other receiver limits unchanged.
+
+=== Owner decisions (Dec 16, 19:06): share local broadcast stations on ke8vpc.net (APPROVED - PLANNED; not built, waiting for the build go; website push only when the owner says) ===
+Visibility: members only (like Rail activity). Types: FM, HDTV / ATSC, AM. Quality: strong / fair / weak rating only (from SNR above floor), no raw dB. Rail: stays separate (do NOT move rail onto a shared observations route).
+MRS side:
+- Broadcast tab 'Heard stations' list, one row per station, filled as the user tunes: FM = frequency + RDS PI-derived US callsign / PS name / PTY / stereo when decoded; ATSC = RF channel + virtual channel + station name from PSIP; AM = frequency + callsign only if the user types it. Rating strong / fair / weak, first / last heard. Saved locally (%LOCALAPPDATA%\MRS), never packaged.
+- 'Share selected to ke8vpc.net' button (manual only; nothing automatic). Sends kind, station key, callsign/name fields, rating, last heard, member grid square. No receiver serials, no exact coordinates, no raw dB.
+Website side (ke8vpc.net repo; follow CLAUDE.md: no gpims/hub, no deletes, no trackers):
+- api.php route for broadcast stations (own route and table, e.g. ?r=broadcast / broadcast_sightings), server-side validation per kind, write scope token like rail; member can delete own entries.
+- Members-only page 'Broadcast stations' (nav entry): table by station with grid squares and best rating per grid, kind filter (FM / AM / TV), last heard.
+- docs/api.md update; schema bump.
