@@ -5,7 +5,7 @@ namespace MRS;
 internal sealed record BroadcastChannel(long Hz,string Label,string Mode){public override string ToString()=>Label;}
 internal static class BroadcastChannels
 {
-    internal static BroadcastChannel[] Am=>Enumerable.Range(0,117).Select(n=>new BroadcastChannel(540000+n*10000,$"{540+n*10} kHz","AM")).Prepend(new(530000,"530 kHz · travelers information","AM")).ToArray();
+    internal static BroadcastChannel[] Am=>Enumerable.Range(0,117).Select(n=>new BroadcastChannel(540000+n*10000,$"{540+n*10} kHz"+(540+n*10<1000?" (below 1 MHz: HackRF reduced sensitivity)":""),"AM")).Prepend(new(530000,"530 kHz · travelers information (below 1 MHz: HackRF reduced sensitivity)","AM")).ToArray();
     internal static BroadcastChannel[] Fm=>Enumerable.Range(0,100).Select(n=>new BroadcastChannel(88100000+n*200000,$"{88.1+n*.2:0.0} MHz · ch {201+n}","WFM")).ToArray();
     internal static void Seed(string root){foreach(var (name,channels) in new[]{("am",Am),("fm",Fm)}){string path=Path.Combine(root,"reference","broadcast-"+name,"channels.csv");if(!File.Exists(path))PlanCsv.Write(path,channels.Select(c=>new Dictionary<string,string>{{"downlink_mhz",PlanCsv.MHz(c.Hz)},{"label",c.Label},{"source",name=="fm"?"47 CFR 73.201":"47 CFR 73.14; 530 kHz supplemental travelers-information reference"}}),["downlink_mhz","label","source"]);}}
 }

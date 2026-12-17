@@ -18,7 +18,7 @@ internal sealed record CaptureOffset(bool Enabled = true, int Khz = 250)
 
         if (!ReceiverCapabilities.HackRf.CanTune(channel.Frequency) || !ReceiverCapabilities.HackRf.CanTune(center))
 
-            throw new IOException("Listening frequency plus capture offset exceeds the HackRF 1–6000 MHz range. Adjust or disable the offset.");
+            throw new IOException("Listening frequency plus capture offset is outside the HackRF 0.1-6000 MHz tuning range (rated 1-6000 MHz). Adjust or disable the offset.");
 
         if (!channel.Fits(center, gain is {} token ? HackRfProtocol.CaptureBandwidth(rate,token) : HackRfProtocol.UsableBandwidth(rate)))
 

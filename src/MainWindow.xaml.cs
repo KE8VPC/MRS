@@ -334,7 +334,7 @@ public partial class MainWindow : Window
         if (receiver.IsReplay) { Unavailable("I/Q replay follows recorded frequencies. Stop replay and start an SDR receiver."); return; }
         if (!rfMode) { Unavailable("Start an SDR receiver, then press Tune again."); return; }
         if (receiver.AppliedFrequency == 0) { Unavailable("Receiver is awaiting its first samples. Wait for reception, then press Tune again."); return; }
-        if (!receiver.CanTune(frequency)) { Unavailable("Requested frequency is outside the active receiver/sampling-mode range."); return; }
+        if (!receiver.CanTune(frequency)) { Unavailable($"{frequency / 1000000.0:F6} MHz is outside the active receiver range" + (receiver.IsHackRf ? $" ({ReceiverCapabilities.HackRf.RangeText})." : " (RTL-SDR quadrature 25-1750 MHz; use direct sampling for HF / AM).")); return; }
         if(trunkRadio.Running||dmrTrunkRadio.Running||lcnSurvey.Running||surveyTuneBusy)StopAllTrunk();
         StopFolderScan("Folder scan stopped for receiver control.");
         StopActivity("Scanner stopped for manual tuning.");
@@ -347,6 +347,7 @@ public partial class MainWindow : Window
             if (receiver.IsHackRf && receiver.Offset.Enabled) await receiver.Retune(frequency, channel);
             else if (channel.Fits(receiver.AppliedFrequency, receiver.AppliedBandwidth)) receiver.SetChannel(channel);
             else await receiver.Retune(frequency, channel);
+            if (ReceiverCapabilities.RangeNote(frequency, receiver.IsHackRf) is { } note) { RtlStatus.Text = $"Tuned {frequency / 1000000.0:F6} MHz · {note}."; Log(RtlStatus.Text); }
         }
         catch (Exception ex)
         {

@@ -243,7 +243,7 @@ internal sealed class RtlReceiver : IDisposable
                         AppliedGain = metadata.AppliedGain; RequestedGain = metadata.RequestedGain; AppliedChannel = channel;
                         if (captureChanged) RaiseEach(Applied,d=>((Action<long, int>)d)(AppliedFrequency, AppliedRate));
                         RaiseEach(ChannelChanged,d=>((Action)d)());
-                        Status?.Invoke($"Receiving {channel.Mode} at {channel.Frequency / 1000000.0:F6} MHz · {AppliedRate / 1000.0:0} kS/s · {GainDescription}.");
+                        Status?.Invoke($"Receiving {channel.Mode} at {channel.Frequency / 1000000.0:F6} MHz · {AppliedRate / 1000.0:0} kS/s · {GainDescription}{(ReceiverCapabilities.RangeNote(channel.Frequency, IsHackRf) is { } note ? " · " + note : "")}.");
                         first = false;
                     }                    bool recordingFailed = false;
                     lock (recordingSync) { if (recording != null) recordingFailed = !recording.Write(block, new CaptureDescriptor(AppliedFrequency, AppliedRate, AppliedBandwidth, IqSampleFormat.Unsigned8), AppliedChannel, AppliedGain, RequestedGain); }

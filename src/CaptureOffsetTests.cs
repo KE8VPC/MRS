@@ -9,7 +9,7 @@ internal static class CaptureOffsetTests
         check(new CaptureOffset().Center(station,9600000)==162650000, "Capture offset +250 kHz places weather station below hardware center");
         check(new CaptureOffset(true,-250).Center(station,2400000)==162150000, "Negative capture offset supported");
         check(new CaptureOffset(false).Center(station,2400000)==162400000, "Disabled capture offset preserves direct tuning");
-        foreach(var test in new[]{(new CaptureOffset(),station with{Frequency=6000000000L},9600000),(new CaptureOffset(true,-250),station with{Frequency=1000000},9600000),(new CaptureOffset(true,1000),station,2400000)})
+        foreach(var test in new[]{(new CaptureOffset(),station with{Frequency=6000000000L},9600000),(new CaptureOffset(true,-250),station with{Frequency=300000},9600000),(new CaptureOffset(true,1000),station,2400000)})
         {bool rejected=false;try{test.Item1.Center(test.Item2,test.Item3);}catch(IOException){rejected=true;}check(rejected,"Capture offset rejects hardware or bandwidth limit without silent fallback");}
         var prefs = new Dictionary<string,CaptureOffset>{{"HackRF-A",new(true,-350)},{"HackRF-B",new(false,250)}};
         var restored=JsonSerializer.Deserialize<Dictionary<string,CaptureOffset>>(JsonSerializer.Serialize(prefs))!;
