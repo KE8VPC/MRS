@@ -106,16 +106,16 @@ public partial class MainWindow
         DependencyPropertyDescriptor.FromProperty(TextBlock.TextProperty, typeof(TextBlock)).AddValueChanged(RxTxLabel, (_, _) => RefreshTxPill());
         RxTxPanel.Visibility = Visibility.Collapsed; // replaced by the larger pill; RxTxLabel still drives it
 
-        var squelch = new Slider { Width = 90, Minimum = RfSquelchSlider.Minimum, Maximum = RfSquelchSlider.Maximum, VerticalAlignment = VerticalAlignment.Center, ToolTip = "RF squelch threshold (Receiver → RF squelch). Left looser, right tighter." };
-        AutomationProperties.SetName(squelch, "RF squelch threshold");
-        squelch.SetBinding(RangeBase.ValueProperty, new Binding(nameof(Slider.Value)) { Source = RfSquelchSlider, Mode = BindingMode.TwoWay });
-        squelch.SetBinding(IsEnabledProperty, new Binding(nameof(IsEnabled)) { Source = RfSquelchSlider });
+        var squelch = new Slider { Width = 90, Minimum = ReceiverAutoMargin.Minimum, Maximum = ReceiverAutoMargin.Maximum, VerticalAlignment = VerticalAlignment.Center, ToolTip = "Squelch: dB above the noise floor (Receiver, RF squelch). Left open / weak signals, right tight / strong only." }; // 0.60.0: was the fixed RF threshold
+        AutomationProperties.SetName(squelch, "Squelch, decibels above the noise floor");
+        squelch.SetBinding(RangeBase.ValueProperty, new Binding(nameof(Slider.Value)) { Source = ReceiverAutoMargin, Mode = BindingMode.TwoWay });
+        squelch.SetBinding(IsEnabledProperty, new Binding(nameof(IsEnabled)) { Source = ReceiverAutoMargin });
         SliderWheel.Enable(squelch, .5, requireFocus: false);
         var volume = new Slider { Width = 90, Minimum = 0, Maximum = 1, IsMoveToPointEnabled = true, VerticalAlignment = VerticalAlignment.Center, ToolTip = "Monitor volume (Audio → Listening)" };
         AutomationProperties.SetName(volume, "Monitor volume");
         volume.SetBinding(RangeBase.ValueProperty, new Binding(nameof(Slider.Value)) { Source = VolumeSlider, Mode = BindingMode.TwoWay });
         SliderWheel.Enable(volume, .01, requireFocus: false);
-        foreach (UIElement element in new UIElement[] { squelch, ClaudeCaption("Audio sql"), volume, ClaudeCaption("Vol") }) { DockPanel.SetDock(element, Dock.Right); bar.Children.Add(element); }
+        foreach (UIElement element in new UIElement[] { squelch, ClaudeCaption("Squelch"), volume, ClaudeCaption("Vol") }) { DockPanel.SetDock(element, Dock.Right); bar.Children.Add(element); }
 
         HeaderPanel.Children.Insert(1, host);
     }

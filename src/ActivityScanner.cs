@@ -3,7 +3,7 @@ namespace MRS;
 internal sealed record ActivityOptions(bool AutoSquelch=false, bool ShowLines=true, bool SaveDiscoveries=true,
     double MarginDb=8, double MinimumSeconds=.3, double QuietSeconds=1.5, double GridHz=0, double GridOffsetHz=0,
     bool DiscoveryOnly=false, long? ScanLowHz=null, long? ScanHighHz=null,
-    bool ExcludeBirdies=true,bool ShowBirdies=true,Birdie[]? Birdies=null)
+    bool ExcludeBirdies=true,bool ShowBirdies=true,Birdie[]? Birdies=null,int SquelchModel=0)
 {
     internal ActivityOptions Normalize()=>this with {Birdies=(Birdies??[]).Where(b=>b is not null&&b.Valid).Take(128).ToArray(),MarginDb=Finite(MarginDb,3,30,8),MinimumSeconds=Finite(MinimumSeconds,.15,3,.3),QuietSeconds=Finite(QuietSeconds,.3,10,1.5),GridOffsetHz=Finite(GridOffsetHz,-1000000,1000000,0),GridHz=new double[]{0,1000,2500,5000,6250,12500,25000,50000,100000,200000}.Contains(GridHz)?GridHz:0};
     private static double Finite(double value,double min,double max,double fallback)=>double.IsFinite(value)?Math.Clamp(value,min,max):fallback;

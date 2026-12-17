@@ -143,6 +143,7 @@ public sealed class ActivityPanel:UserControl
     private void Refresh(){loading=true;try{foreach(var action in load)action();}finally{loading=false;}}
     private void Publish(ActivityOptions next){if(loading)return;options=next.Normalize();Changed?.Invoke(options);}
     internal void SetReceiverAuto(bool enabled,double margin,bool lines) { options=(options with{AutoSquelch=enabled,MarginDb=margin,ShowLines=lines}).Normalize(); Refresh(); Changed?.Invoke(options); }
+    internal void SetSquelchModel(bool auto,double margin){options=(options with{AutoSquelch=auto,MarginDb=margin,SquelchModel=1}).Normalize();Refresh();Changed?.Invoke(options);try{Save();}catch(IOException){}catch(UnauthorizedAccessException){}}
     internal void EnableAuto(){options=options with{AutoSquelch=true};Refresh();Changed?.Invoke(options);}
     internal void DisableAuto(){options=options with{AutoSquelch=false};Refresh();Changed?.Invoke(options);}
     internal void Save(){if(path!=null){File.WriteAllText(path+".tmp",JsonSerializer.Serialize(options));File.Move(path+".tmp",path,true);}}

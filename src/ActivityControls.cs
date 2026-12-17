@@ -12,6 +12,8 @@ public partial class MainWindow
     private string activityMessage="Scanner stopped.",activitySaveError="";
     private readonly Dictionary<Guid,ActivityDiscovery> activityPending=[];
     private bool ActivityLive=>rfMode&&!receiver.IsReplay&&receiver.AppliedChannel!=null&&receiver.AppliedFrequency>0;
+    // 0.60.0: the noise floor (and so the one-slider squelch) is also measured from I/Q replay; scanning stays live-only.
+    private bool ActivityMeasurable=>rfMode&&receiver.AppliedChannel!=null&&receiver.AppliedFrequency>0;
     private void InitializeActivity()
     {
         ActivityControls.Initialize(Path.Combine(dataFolder,"activity.json"));activityOptions=ActivityControls.Options;
@@ -88,7 +90,7 @@ public partial class MainWindow
     }
     private void ProcessActivity(float[] spectrum,double time)
     {
-        if(!ActivityLive||receiver.AppliedChannel is not {} channel)return;
+        if(!ActivityMeasurable||receiver.AppliedChannel is not {} channel)return;
         if(time-activityProcessed<.1)return;
         if(activityCapture!=null&&time-activity.LastFrame>2)ResetActivity("RF data gap; scanner stopped for recalibration.");
         activityProcessed=time;
@@ -102,6 +104,8 @@ public partial class MainWindow
         bool wasReady=activity.Ready;
         long? frequency=activity.Process(spectrum,time,DateTimeOffset.UtcNow,channel,ActivityControls.Options,RfSquelchSlider.Value);
         if(activity.Ready&&!wasReady&&!activity.Running)activityMessage="Noise floor ready. Scanner stopped.";
+        if(activity.Ready&&ActivityControls.Options.SquelchModel<1&&!ActivityControls.Options.AutoSquelch)
+            ActivityControls.SetSquelchModel(true,SquelchText.Migrate(manualActivityThreshold??RfSquelchSlider.Value,activity.ChannelFloorDb));
         if(activity.Ready)
         {
             if(ActivityControls.Options.AutoSquelch)
@@ -119,12 +123,12 @@ public partial class MainWindow
     }
     private void RefreshActivity()
     {
-        bool live=ActivityLive;
-        if(activityCapture!=null&&(!live||DisplaySettings.Clock-activity.LastFrame>2))ResetActivity("Scanner stopped: RF data interrupted. Restart after reception recovers.");
+        bool live=ActivityLive,measurable=ActivityMeasurable;
+        if(activityCapture!=null&&(!measurable||DisplaySettings.Clock-activity.LastFrame>2))ResetActivity("Scanner stopped: RF data interrupted. Restart after reception recovers.");
         string state=!live?"Live SDR required. Replay/audio scanning is unavailable.":!activity.Ready||activityCapture==null?"Calibrating noise floor (about 1.2 seconds)…":activity.Running?
             (ActivityControls.Options.DiscoveryOnly?"Discovering only":activity.Held?"HOLD":activity.Current!=null?"Monitoring":"Searching")+" · "+activityMessage:activityMessage;
         string detail=activity.Ready&&activityCapture!=null?$"Estimated channel floor {activity.ChannelFloorDb:0.0} dB rel.\nRF trigger {activity.ChannelThresholdDb:0.0} dB rel. · {(ActivityControls.Options.AutoSquelch?"automatic":"manual")}\n{(receiver.AppliedChannel is {} listening?$"Listening {listening.Frequency/1e6:F6} MHz · ":"")}{activity.Candidates.Count} candidates · {activity.IgnoredCount} ignored\nLines show equivalent FFT-bin levels at the listening channel; the RF gate uses integrated channel power.":"";
-        ReceiverAutoStatus.Text=!live?"Auto squelch: live SDR required.":activityCapture==null||!activity.Ready?"Measuring noise floor…":$"Floor {activity.ChannelFloorDb:0.0} dB · threshold {activity.ChannelThresholdDb:0.0} dB · {(activityOptions.AutoSquelch?"automatic":"manual")}{(RfSquelchEnabled.IsChecked==true?"":" · muting bypassed")}";
+        ReceiverAutoStatus.Text=!rfMode?"Using the radio's own squelch: an audio source has no RF spectrum to measure.":!measurable?"Start the SDR (or an I/Q recording) to measure the noise floor.":activityCapture==null||!activity.Ready?"Measuring noise floor…":$"Floor {activity.ChannelFloorDb:0.0} dB · threshold {activity.ChannelThresholdDb:0.0} dB · {(activityOptions.AutoSquelch?"automatic":"manual")}{(RfSquelchEnabled.IsChecked==true?"":" · muting bypassed")}";
         ActivityControls.Display(live,activity.Running,activity.Held,activity.Current!=null,state,detail+(activitySaveError.Length>0?"\n"+activitySaveError:""));
     }
 }

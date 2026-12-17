@@ -468,11 +468,15 @@ public partial class MainWindow : Window
     }
     internal async Task RenderSmokeTest(string path)
     {
-        ReceiverAutoSquelch.IsChecked=true;
+        ReceiverHoldLevel.IsChecked=false;
         ReceiverAutoMargin.Value=11;
-        if(!ActivityControls.Options.AutoSquelch||ActivityControls.Options.MarginDb!=11||activity.Running)throw new InvalidOperationException("Receiver auto squelch failed without scanning.");
+        if(!ActivityControls.Options.AutoSquelch||ActivityControls.Options.MarginDb!=11||activity.Running||RfSquelchEnabled.IsChecked!=true||RfSquelchSlider.Visibility==Visibility.Visible)throw new InvalidOperationException("Receiver squelch slider failed without scanning.");
+        ReceiverAutoMargin.Value=0;
+        if(RfSquelchEnabled.IsChecked==true||!ActivityControls.Options.AutoSquelch||ActivityControls.Options.MarginDb!=11||!ReceiverAutoMarginLabel.Text.Contains("open"))throw new InvalidOperationException("Squelch slider at 0 did not open the squelch.");
+        ReceiverAutoMargin.Value=11;
         ActivityControls.DisableAuto();
-        if(ReceiverAutoSquelch.IsChecked==true)throw new InvalidOperationException("Scan/receiver auto controls lost synchronization.");
+        if(ReceiverHoldLevel.IsChecked!=true||RfSquelchSlider.Visibility!=Visibility.Visible)throw new InvalidOperationException("Scan/receiver hold level lost synchronization.");
+        ReceiverHoldLevel.IsChecked=false;
         FmMode.SelectedIndex=5;
         if(CwPitchPanel.Visibility!=Visibility.Visible||SelectedBandwidth!=500)throw new InvalidOperationException("CW controls not visible.");
         CwPitch.Value=800;
