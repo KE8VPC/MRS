@@ -11,6 +11,7 @@ public partial class MainWindow
         PagingPackets.Add(PagingJson.Parse(p,source)!);PagingPackets.Add(PagingJson.Parse(f,source)!);PagingPackets.Add(PagingJson.Parse(f.Replace("true","false"),source)!);
         SelectWorkspace(PagingTab);RefreshPackets();PagingPackets.SelectFirst();UpdateLayout();
         if(PagingPackets.VisibleCount!=2 || !PagingPackets.ExportJson().Contains("DecoderJson"))throw new InvalidOperationException("Paging validation filter/export failed");
+        if(Packets.ColumnVisible("Label")||Packets.ColumnWidth("From")<110||!PagingPackets.ColumnVisible("Label"))throw new InvalidOperationException("APRS view must hide Label and widen From; paging keeps Label");
         capture("ui-paging.png");
         PagingPackets.ClearRows();
         var complete=PagingJson.Parse(f,source)! with{Kind="alphanumeric · complete",DisplaySummary="Synthetic maintenance alert: inspect the equipment status and acknowledge this demonstration message. This long payload should wrap naturally within the Summary column without horizontal scrolling."};

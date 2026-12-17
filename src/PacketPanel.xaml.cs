@@ -62,6 +62,11 @@ public partial class PacketPanel : UserControl
     // 0.58.0 (owner): workspaces where the status/help box adds nothing (Railroad) hide it, and can widen columns.
     internal void HideStatusHelp()=>StatusHelpExpander.Visibility=Visibility.Collapsed;
     internal void SetColumnWidth(string header,double width){foreach(var c in PacketGrid.Columns)if(Equals(c.Header,header)){c.Width=width;c.MinWidth=Math.Min(c.MinWidth,width);}}
+    // 0.60.0 (owner, Dec 16): the APRS view clipped SSIDs ("KE8VPC-15") in From and has no use for Label.
+    internal void HideColumn(string header){foreach(var c in PacketGrid.Columns)if(Equals(c.Header,header))c.Visibility=Visibility.Collapsed;}
+    internal void AddCellToolTip(string header){foreach(var c in PacketGrid.Columns)if(Equals(c.Header,header)&&c is DataGridTextColumn t&&t.Binding is Binding b){var s=new Style(typeof(TextBlock),t.ElementStyle);s.Setters.Add(new Setter(FrameworkElement.ToolTipProperty,new Binding(b.Path.Path)));t.ElementStyle=s;}}
+    internal bool ColumnVisible(string header){foreach(var c in PacketGrid.Columns)if(Equals(c.Header,header))return c.Visibility==Visibility.Visible;return false;}
+    internal double ColumnWidth(string header){foreach(var c in PacketGrid.Columns)if(Equals(c.Header,header))return c.Width.Value;return 0;}
     internal void SetFilter(string value)=>FilterText.Text=value;
     internal void SelectFirst()=>PacketGrid.SelectedIndex=rows.Count>0?0:-1;
     internal void IncludeFailed(bool value)=>ShowInvalid.IsChecked=value;

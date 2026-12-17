@@ -42,7 +42,7 @@ public partial class MainWindow
  private void InitializeDiscoveryPresets()
  {
   try{if(File.Exists(PresetPath))localPresets.AddRange(JsonSerializer.Deserialize<List<ListeningPreset>>(File.ReadAllText(PresetPath))??[]);foreach(var p in localPresets)p.Validate();}catch(Exception ex){Log("Presets: "+ex.Message);localPresets.Clear();}
-  AddPresetBar(PacketsTab,()=>"APRS");AddPresetBar(PagingTab,()=>"Paging");if(weakTab!=null){var refreshWeak=AddPresetBar(weakTab,()=>weakMode.SelectedItem?.ToString()??"FT8");weakMode.SelectionChanged+=(_,_)=>refreshWeak();}
+  AddPresetBar(PacketsTab,()=>"APRS");Packets.SetColumnWidth("From",115);Packets.SetColumnWidth("To",100);Packets.AddCellToolTip("From");Packets.AddCellToolTip("To");Packets.HideColumn("Label");AddPresetBar(PagingTab,()=>"Paging");if(weakTab!=null){var refreshWeak=AddPresetBar(weakTab,()=>weakMode.SelectedItem?.ToString()??"FT8");weakMode.SelectionChanged+=(_,_)=>refreshWeak();}
  }
  private Action AddPresetBar(TabItem tab,Func<string> protocol)
  {
