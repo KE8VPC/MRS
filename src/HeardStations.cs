@@ -162,8 +162,9 @@ public partial class MainWindow
         };
         var page = new DockPanel();
         var note = new TextBlock { Text = "Stations are added as you listen: FM with its RDS name (and US callsign from the RDS code), TV when HDTV reads its programs, AM with Add current station. Rating is strong / fair / weak from the signal above the noise floor.", Foreground = ClaudeTheme.Hex("#9EB1C9"), TextWrapping = TextWrapping.Wrap, Margin = new(6, 0, 6, 4) };
-        DockPanel.SetDock(tools, Dock.Top); DockPanel.SetDock(note, Dock.Top); DockPanel.SetDock(heardStatus, Dock.Bottom);
-        page.Children.Add(tools); page.Children.Add(note); page.Children.Add(heardStatus); page.Children.Add(heardGrid);
+        var scanHost = new StackPanel { Margin = new(6, 0, 6, 4) }; AddBandScanControls(scanHost); // 0.61.0 band scan
+        DockPanel.SetDock(tools, Dock.Top); DockPanel.SetDock(scanHost, Dock.Top); DockPanel.SetDock(note, Dock.Top); DockPanel.SetDock(heardStatus, Dock.Bottom);
+        page.Children.Add(tools); page.Children.Add(scanHost); page.Children.Add(note); page.Children.Add(heardStatus); page.Children.Add(heardGrid);
         BroadcastTabs.Items.Add(new TabItem { Header = "Heard stations", Content = page });
         Television.ProgramsFound += (stationHz, names) =>
         {

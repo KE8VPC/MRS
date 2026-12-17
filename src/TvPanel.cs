@@ -159,6 +159,40 @@ public sealed class TvPanel : UserControl
         }
         catch(Exception ex){state.Text="Playback: "+ex.Message;}
     }
+    /// <summary>0.61.0 band scan: decode the live capture for up to <paramref name="limit"/> into a temporary file and return
+    /// the program (service) names. Nothing is kept; the HDTV tab must be idle.</summary>
+    internal async Task<string[]> ScanProgramNames(TimeSpan limit, CancellationToken outer)
+    {
+        if(cancellation!=null)throw new IOException("HDTV is busy.");
+        if(!TvRuntime.Available)throw new IOException("Set up the TV decoder first (HDTV tab).");
+        var capture=CurrentCapture?.Invoke()??throw new IOException("No live capture.");
+        capture.Validate();
+        string temp=Path.Combine(Path.GetTempPath(),"mrs-tvscan-"+Guid.NewGuid().ToString("N")+".ts");
+        int port;using(var socket=new UdpClient(new IPEndPoint(IPAddress.Loopback,0)))port=((IPEndPoint)socket.Client.LocalEndPoint!).Port;
+        Interlocked.Exchange(ref goodPackets,0);
+        cancellation=CancellationTokenSource.CreateLinkedTokenSource(outer);var token=cancellation.Token;cancellation.CancelAfter(limit);
+        liveActive=true;Busy(true);Active?.Invoke(true);state.Text=$"Band scan: reading programs at {capture.Station/1000000.0:F3} MHz...";
+        try
+        {
+            async Task Feed(Stream stream,CancellationToken ct){var queue=new TvLiveInput(capture);Volatile.Write(ref input,queue);try{await queue.Feed(stream,ct);}finally{Volatile.Write(ref input,null);}}
+            try{await Task.Run(()=>TvDecoder.Run(capture,temp,Feed,Report,token,port),token);}catch(Exception)when(token.IsCancellationRequested){}
+        }
+        finally{Volatile.Write(ref input,null);liveActive=false;Active?.Invoke(false);cancellation.Dispose();cancellation=null;Busy(false);}
+        outer.ThrowIfCancellationRequested();
+        try
+        {
+            if(!File.Exists(temp)||Interlocked.Read(ref goodPackets)==0)return [];
+            using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            string text=await TvRuntime.Run(TvRuntime.Command(Path.Combine(TvRuntime.Runtime,"Library","bin","ffprobe.exe"),"-v","quiet","-probesize","5000000","-analyzeduration","2000000","-show_programs","-of","json",temp),timeout.Token);
+            using var json=JsonDocument.Parse(text);var names=new List<string>();
+            foreach(var item in json.RootElement.GetProperty("programs").EnumerateArray())
+                if(item.TryGetProperty("tags",out var tags)&&tags.TryGetProperty("service_name",out var label)&&label.GetString() is {Length:>0} n)names.Add(n.Trim());
+            state.Text=$"Band scan: {names.Count} program name{(names.Count==1?"":"s")} read.";
+            return names.ToArray();
+        }
+        catch(JsonException){return [];}
+        finally{try{File.Delete(temp);}catch(IOException){}catch(UnauthorizedAccessException){}}
+    }
     private async Task ReadPrograms()
     {
         string? path=working??output;if(path==null||!File.Exists(path))return;
