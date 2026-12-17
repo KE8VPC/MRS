@@ -388,3 +388,11 @@ Visual redesign (replace the text list):
 - Waterfall-style history strip under it (occupancy over time) so intermittent carriers show.
 - Small table below: Start / End / Width / Level / Over floor / First seen / Last seen; click a row to centre the spectrum on it.
 - Optional CSV export of the table. Downlink only, energy only - no cell or phone identity (IMSI declined).
+
+=== Owner report (Dec 16, 19:01): Broadcast tab 'Tune selected' on 530 kHz does nothing (APPROVED option 2 - PLANNED; not built, waiting for the build go) ===
+Cause: HackRF capability is 1-6000 MHz (ReceiverCapabilities.CanTune), so 530-990 kHz AM channels are refused with no clear sign on the Broadcast tab.
+Owner choice: option 2 - let the HackRF tune below its rated 1 MHz with a warning.
+- Lower the HackRF tuning floor below 1 MHz (check the lowest frequency the bundled libhackrf / firmware accepts, e.g. 0.1 MHz) and mark anything under 1 MHz 'outside HackRF rated range - reduced sensitivity' in the status line, frequency box tooltip and Session log; same note on the Broadcast tab channel list.
+- If a channel is still below what the device accepts (or another receiver's limit), Tune shows a clear message instead of doing nothing.
+- Keep capture-offset / DC-spike handling working at these low frequencies (capture centre must not go below the device minimum).
+- Self-test: CanTune / warning wording for HackRF at 530 kHz and 1000 kHz; RTL-SDR and other receiver limits unchanged.
