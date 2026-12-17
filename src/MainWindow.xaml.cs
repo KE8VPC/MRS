@@ -170,6 +170,7 @@ public partial class MainWindow : Window
             RefreshActivity();
             RefreshFolderScan(frame is {} fresh && fresh.Center==receiver.AppliedFrequency ? fresh.Time : null);
             SquelchSlider.IsEnabled = !rfMode;
+        RefreshInputWarning(); // 0.61.0: receiver overload warning
             RfSquelchStatus.Text = rfMode ? $"RF gate: {(!receiver.SquelchEnabled ? "OFF" : receiver.SquelchOpen ? "OPEN" : "CLOSED")} · channel {receiver.ChannelDb:F1} dB rel." : "RF gate: stopped";
             IqRecordButton.IsEnabled = rfMode && !receiver.IsReplay && receiver.AppliedFrequency != 0 && !receiver.IsRecording;
             FinishIqButton.IsEnabled = receiver.IsRecording;

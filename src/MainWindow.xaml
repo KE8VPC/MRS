@@ -77,6 +77,7 @@
        <TextBlock Foreground="#E4EDF8" x:Name="RfSquelchLabel" Visibility="Collapsed" Text="RF squelch: −60 dB relative" Margin="0,10,0,0" />
        <Slider x:Name="RfSquelchSlider" Visibility="Collapsed" Minimum="-119" Maximum="0" Value="-60" ValueChanged="RfSquelchChanged" AutomationProperties.Name="RF squelch threshold; lower and looser on left, higher and tighter on right" />
        <TextBlock x:Name="RfSquelchStatus" Text="RF gate: stopped" Foreground="#66DEBA" FontSize="12" />
+       <TextBlock x:Name="ReceiverInputStatus" TextWrapping="Wrap" FontSize="12" Margin="0,4,0,0" Visibility="Collapsed" ToolTip="ADC input level from the raw receiver samples (same check as Fox Hunt). Not a calibrated RF power or SNR." />
        <TextBlock Text="The squelch follows the measured noise floor, so one setting works on every band. 3 dB hysteresis / 200 ms hang. Listening only." TextWrapping="Wrap" Foreground="#9EB1C9" FontSize="12" Margin="0,6,0,0" />
        </StackPanel></Expander>
        <TextBlock x:Name="RtlStatus" Text="Choose a receiver family, click Find, then Start. For PortaPack, select HackRF mode on the device." TextWrapping="Wrap" Foreground="#9EB1C9" Margin="0,10,0,0" FontSize="12" />
