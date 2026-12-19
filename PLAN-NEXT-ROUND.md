@@ -436,3 +436,11 @@ Content:
 - Railroad and Heard stations keep their Share buttons as shortcuts using the same code (and the Select all item above).
 Website additions (ke8vpc.net; push only when the owner says): GET ?r=rail and GET ?r=broadcast (scope=mine|members, paged, token auth, members only, grid squares only), DELETE own rows by id/key; UNIQUE indexes + insert-or-update so re-share never duplicates (see the Dec 18 20:51 item); docs/api.md.
 Privacy unchanged: no receiver details, no exact positions, no raw levels; members-only.
+
+=== Owner note (Dec 19, 07:25): location identifier on railroad observations, e.g. 'CSX MP 118.1' or other systems (IDEA - design to settle; not scheduled) ===
+Draft (Claude):
+- Rail location profiles: railroad (reporting mark, e.g. CSX, NS, RJCW), subdivision / line (free text), milepost (decimal) and an optional label ('home station', 'Fox Hunt site'). Pick the active profile on the Railroad tab; each pass records the profile at that time, so history keeps the right place. Several profiles for home / mobile.
+- Other systems: free-text location field for railroads that use station numbers or valuation stations instead of mileposts.
+- Optional helper: suggest the nearest grade crossing (railroad, subdivision, milepost) from the public FRA Grade Crossing Inventory around a GPS fix or typed position, downloaded per user area like the offline-map plan; never bundled.
+- Units table / Call log gain a Location column; CSV export includes it.
+- Sharing to ke8vpc.net: OPEN QUESTION for the owner - a milepost near the receiving station is more precise than the grid square shared today, so default would keep it local unless the owner chooses to share railroad + subdivision only, or the full milepost.
