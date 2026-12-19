@@ -97,7 +97,10 @@ public partial class MainWindow
         top.Children.Add(newPass);
         top.Children.Add(new TextBlock { Text = "Click a column to sort (Passes or Days = frequent fliers). Type in Notes to keep manifest or other info with the unit.", Foreground = Brushes.LightSteelBlue, VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap });
         panel.Children.Add(top); panel.Children.Add(railMovements);
-        var share = new WrapPanel(); share.Children.Add(railShareButton); share.Children.Add(railShareStatus); panel.Children.Add(share);
+        var share = new WrapPanel();
+        var selectAllUnits = new Button { Content = "Select all", Margin = new(0, 4, 8, 0), ToolTip = "Selects every unit in the table (Ctrl+A also works)." };
+        selectAllUnits.Click += (_, _) => { railMovements.Focus(); railMovements.SelectAll(); };
+        share.Children.Add(selectAllUnits); share.Children.Add(railShareButton); share.Children.Add(railShareStatus); panel.Children.Add(share);
         railShareButton.Click += async (_, _) =>
         {
             var items = RailShare.Items(railMovements.SelectedItems.OfType<RailUnitEntry>());

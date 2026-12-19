@@ -44,14 +44,28 @@ internal static class RailShare
     internal static async Task<string> Share(string root, IReadOnlyList<Item> items, Func<string, string, WebsiteApi>? factory = null, CancellationToken token = default)
     {
         if (items.Count == 0) throw new IOException("Select one or more Movements rows first.");
-        if (items.Count > 200) throw new IOException("Share at most 200 units at a time.");
+        if (items.Count > 5000) throw new IOException("Share at most 5000 units at a time.");
         string config = Path.Combine(root, "connection.json"), secret = Path.Combine(root, "token.bin");
         if (!File.Exists(secret)) throw new IOException("Set up the ke8vpc.net connection first: Frequency manager, Website sync, enter a write token, Save connection.");
         string endpoint = DefaultEndpoint;
         if (File.Exists(config)) endpoint = JsonNode.Parse(File.ReadAllText(config))?["endpoint"]?.ToString() is { Length: > 0 } saved ? saved : DefaultEndpoint;
         using var api = (factory ?? ((url, key) => new WebsiteApi(url, key)))(endpoint, WebsiteCredentials.Read(secret));
-        var response = await api.Request("rail", Body(items), token);
+        var response = await RequestBatched(api, "rail", items, Body, token);
         return Summary(response, items.Count);
+    }
+
+    /// <summary>0.62.0 (owner, Dec 18): sends any number of items in requests of at most 200 (website limit) and returns
+    /// one combined {"results":[...]} in the order sent.</summary>
+    internal static async Task<JsonObject> RequestBatched<T>(WebsiteApi api, string route, IReadOnlyList<T> items, Func<IEnumerable<T>, JsonObject> body, CancellationToken token)
+    {
+        var all = new JsonArray();
+        foreach (var chunk in items.Chunk(200))
+        {
+            var response = await api.Request(route, body(chunk), token);
+            if (response["results"] is not JsonArray results || results.Count != chunk.Length) throw new IOException("Unexpected response from the website (result count).");
+            foreach (var r in results.ToArray()) { results.Remove(r); all.Add(r); }
+        }
+        return new JsonObject { ["results"] = all };
     }
 }
 

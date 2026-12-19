@@ -118,13 +118,14 @@ internal static class HeardStations
     internal static async Task<string> Share(string root, IReadOnlyList<HeardStation> items, Func<string, string, WebsiteApi>? factory = null, CancellationToken token = default)
     {
         if (items.Count == 0) throw new IOException("Select one or more stations first.");
-        if (items.Count > 200) throw new IOException("Share at most 200 stations at a time.");
+        items = items.GroupBy(s => (s.Kind, s.Tuning)).Select(g => g.MaxBy(s => s.LastSeen)!).ToArray(); // each station once
+        if (items.Count > 5000) throw new IOException("Share at most 5000 stations at a time.");
         string config = Path.Combine(root, "connection.json"), secret = Path.Combine(root, "token.bin");
         if (!File.Exists(secret)) throw new IOException("Set up the ke8vpc.net connection first: Frequency manager, Website sync, enter a write token, Save connection.");
         string endpoint = RailShare.DefaultEndpoint;
         if (File.Exists(config)) endpoint = JsonNode.Parse(File.ReadAllText(config))?["endpoint"]?.ToString() is { Length: > 0 } saved ? saved : RailShare.DefaultEndpoint;
         using var api = (factory ?? ((url, key) => new WebsiteApi(url, key)))(endpoint, WebsiteCredentials.Read(secret));
-        var response = await api.Request("broadcast", Body(items), token);
+        var response = await RailShare.RequestBatched(api, "broadcast", items, Body, token);
         return RailShare.Summary(response, items.Count).Replace(" units", " stations").Replace(" unit ", " station ").Replace("Shared 1 unit", "Shared 1 station");
     }
 }
@@ -148,6 +149,8 @@ public partial class MainWindow
         var tools = new WrapPanel { Margin = new(6) };
         Button Make(string text, string tip) { var b = new Button { Content = text, Margin = new(0, 0, 8, 0), Padding = new(9, 4, 9, 4), ToolTip = tip }; tools.Children.Add(b); return b; }
         var add = Make("Add current station", "Adds the AM or FM station the receiver is tuned to now (TV stations are added when HDTV reads programs). Type an AM callsign in the Callsign column.");
+        var selectAll = Make("Select all", "Selects every station in the list (Ctrl+A also works).");
+        selectAll.Click += (_, _) => { heardGrid.Focus(); heardGrid.SelectAll(); };
         var remove = Make("Remove selected", "Removes the selected rows from this list (local only).");
         var share = Make("Share selected to ke8vpc.net", "Shares kind, frequency or RF channel, callsign / name / details, a strong / fair / weak rating and when each was last heard to the members-only Broadcast stations page. The website adds your profile grid square. Uses the Website sync connection (write token).");
         add.Click += (_, _) => AddCurrentStation(true);
