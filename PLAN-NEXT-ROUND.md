@@ -425,3 +425,14 @@ Heard stations now always use US RBDS for programme type and callsign, independe
 2. Re-share must never duplicate. Current server logic already keeps ONE row per member + kind + unit (rail) and per member + kind + tuning (broadcast): resend = 'unchanged', newer = 'updated'. Gaps to close: (a) no UNIQUE index, so two overlapping requests could both INSERT - add unique indexes (user_id, kind, unit) / (user_id, kind, tuning) in a schema bump after removing any existing duplicates (keep newest last_seen), and use insert-or-update; (b) duplicates inside one request are handled sequentially (second = updated / unchanged) - keep and test; (c) MRS side: dedupe selected rows before sending (same kind + unit / tuning once, newest time).
 3. Tests: website - share the same items twice and in one request twice, row count unchanged; MRS - Select all + Share sends each item once; summary shows created / updated / unchanged counts.
 Note: different members sharing the same unit or station are separate rows by design (the pages group them).
+
+=== Owner decisions (Dec 18, 20:55): Sharing tab - website data manager (APPROVED - PLANNED; no build now) ===
+Placement: left sidebar tab 'Sharing' in the empty slot beside Bandplans (row 3, column 2); existing sidebar tabs keep their positions.
+Content:
+- One section per shareable type: Railroad HOT/EOT, Broadcast stations, Frequency records (Website sync MOVES here from Frequency manager; keep a link/pointer at the old place for one release), future types.
+- Local list per type with status Not shared / Shared / Changed since shared; filter by status; Select all / Select none / Select changed; Share selected in batches of 200 with client-side dedupe and one combined created / updated / unchanged summary.
+- Website view: 'Mine' (my shared items, Remove from website) and 'Members' (read-only view of other members' shared items: rail units, broadcast stations by grid). Retrieved data never changes local data.
+- Status line: connection / token state (shared with Website sync), last share and last retrieve times.
+- Railroad and Heard stations keep their Share buttons as shortcuts using the same code (and the Select all item above).
+Website additions (ke8vpc.net; push only when the owner says): GET ?r=rail and GET ?r=broadcast (scope=mine|members, paged, token auth, members only, grid squares only), DELETE own rows by id/key; UNIQUE indexes + insert-or-update so re-share never duplicates (see the Dec 18 20:51 item); docs/api.md.
+Privacy unchanged: no receiver details, no exact positions, no raw levels; members-only.
