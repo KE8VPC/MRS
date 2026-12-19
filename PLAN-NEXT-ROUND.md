@@ -458,3 +458,4 @@ Today Alerts.cs plays Windows SystemSounds, which are silent when the owner keep
 - Keep rate limits (AlertDue) and per-item Alert ticks; migrate existing AlertSettings (old Windows sound names map to the nearest internal tone).
 - Tests: tone generation, volume scaling, Off = no audio but banner shown, settings migration.
 === 0.62.0 (Dec 19): built internal alert tones + banner, Select all, batched no-duplicate sharing; website schema 21 (unique per member and item) pushed with this release. Still planned: Sharing tab, TX, offline maps, rail location / detector audio ideas, DPU. ===
+- Owner (Dec 19, 18:58): 0.62.0 internal alert tones VERIFIED live.
