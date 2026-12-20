@@ -167,8 +167,14 @@ public partial class MainWindow
         railTools.Children.Add(railToggle);
         railToggle.Checked+=(_,_)=>{railEnabled=true;UpdateDataCapture();};
         railToggle.Unchecked+=(_,_)=>{railEnabled=false;ResetAdditionalReceive(false);UpdateDataCapture();};
-        ModeButton(railTools,"Tune HOT 452.9375 MHz",()=>{StopRailAuto("stopped by manual tuning.");TuneRail(452937500);});
-        ModeButton(railTools,"Tune EOT 457.9375 MHz",()=>{StopRailAuto("stopped by manual tuning.");TuneRail(457937500);});
+        ModeButton(railTools,"Tune HOT",()=>{StopRailAuto("stopped by manual tuning.");TuneRail(452937500);});((Button)railTools.Children[^1]).ToolTip="HOT (head of train) 452.9375 MHz";
+        ModeButton(railTools,"Tune EOT",()=>{StopRailAuto("stopped by manual tuning.");TuneRail(457937500);});((Button)railTools.Children[^1]).ToolTip="EOT (end of train) 457.9375 MHz";
+        // 0.63.0 (owner, Dec 20): AAR channel drop-down + Tune to the right of the HOT / EOT buttons.
+        var aar=new ComboBox{Width=230,Margin=new(3),VerticalAlignment=VerticalAlignment.Center,ToolTip="AAR railroad channels 07-97 (160.215-161.565 MHz, 15 kHz steps), DPU telemetry, and your own presets with protocol Railroad (Edit presets)."};
+        void RefreshAar(){var keep=(aar.SelectedItem as RailChannel)?.Hz;var list=RailChannels.Standard().Concat(localPresets.Where(p=>p.Protocol.Equals("Railroad",StringComparison.OrdinalIgnoreCase)).Select(p=>new RailChannel($"{p.Name} · {p.Hz/1e6:0.0000} MHz (yours)",p.Hz))).OrderBy(c=>c.Hz).ToArray();aar.ItemsSource=list;aar.SelectedItem=list.FirstOrDefault(c=>c.Hz==keep)??list.FirstOrDefault(c=>c.Hz==160230000)??list.FirstOrDefault();}
+        RefreshAar();refreshPresetBars.Add(RefreshAar);railTools.Children.Add(aar);
+        ModeButton(railTools,"Tune",()=>{if(aar.SelectedItem is RailChannel c){StopRailAuto("stopped by manual tuning.");TuneRail(c.Hz);}});
+        ModeButton(railTools,"Edit presets",()=>EditListeningPresets());((Button)railTools.Children[^1]).ToolTip="Add your local road, dispatcher, yard or detector channels with protocol Railroad.";
         BuildRailBoard(railTools,railHeader);
         monitorOrders.Add(new(railMessages.MonitorGrid,Path.Combine(dataFolder,"rail-monitor-order.json")));
 
