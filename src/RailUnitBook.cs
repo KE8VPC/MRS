@@ -81,19 +81,24 @@ internal sealed class RailAutoCycle
     internal bool UseDpu { get; set; }
     internal long DpuHz { get; set; } = 452925000;
     internal long Hz(Stage s) => s switch { Stage.Hot => HotHz, Stage.Eot => EotHz, _ => DpuHz };
-    internal void Start(long now) { Current = Stage.Hot; StageStart = now; }
+    // 0.63.0 (owner, Dec 20): stay on HOT this long after the first HOT frame (catches repeats / a second train), 0 = switch at once.
+    internal long HotDwellMs { get; set; }
+    private long firstHot;
+    internal void Start(long now) { Current = Stage.Hot; StageStart = now; firstHot = 0; }
     // lastHot / lastEot: tick of the newest decoded HOT / EOT frame (0 = none).
     internal Stage? Step(long now, long lastHot, long lastEot)
     {
         switch (Current)
         {
-            case Stage.Hot when lastHot > StageStart: return Go(UseDpu ? Stage.Dpu : Stage.Eot, now);
+            case Stage.Hot when lastHot > StageStart:
+                if (firstHot == 0) firstHot = now;
+                return now - firstHot >= HotDwellMs ? Go(UseDpu ? Stage.Dpu : Stage.Eot, now) : null;
             case Stage.Dpu when now - StageStart >= DpuMs: return Go(Stage.Eot, now);
             case Stage.Eot when now - Math.Max(StageStart, lastEot) >= EotMs: return Go(Stage.Hot, now);
         }
         return null;
     }
-    private Stage Go(Stage s, long now) { Current = s; StageStart = now; return s; }
+    private Stage Go(Stage s, long now) { Current = s; StageStart = now; firstHot = 0; return s; }
     internal string Describe(long now, long lastEot) => Current switch
     {
         Stage.Hot => "Auto: on HOT, waiting for a HOT",

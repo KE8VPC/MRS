@@ -21,7 +21,8 @@ public partial class MainWindow
     private readonly TextBlock railUnitCount = new() { Foreground = Brushes.Gainsboro, VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 4, 8, 0) };
     private readonly CheckBox railAutoBox = new() { Content = "Auto HOT -> EOT", Foreground = Brushes.Gainsboro, Margin = new(6), VerticalAlignment = VerticalAlignment.Center,
         ToolTip = "One receiver: wait on HOT 452.9375; when a HOT decodes, switch to EOT 457.9375 (optionally via DPU first), stay while EOT is heard, and return to HOT after the EOT minutes pass with no EOT." };
-    private readonly TextBox railAutoEotMinutes = new() { Text = "10", Width = 40, ToolTip = "Minutes on EOT with no EOT frame before returning to HOT (1-60)" };
+    private readonly TextBox railAutoEotMinutes = new() { Text = "5", Width = 40, ToolTip = "Minutes on EOT with no EOT frame before returning to HOT (1-60; 0.63.0 default 5)" };
+    private readonly TextBox railAutoHotSeconds = new() { Text = "5", Width = 40, ToolTip = "Seconds to stay on HOT after the first HOT frame before switching to EOT (0-10; catches repeats or a second train)" };
     private readonly CheckBox railAutoDpu = new() { Content = "DPU step", Foreground = Brushes.Gainsboro, Margin = new(8, 6, 4, 6), VerticalAlignment = VerticalAlignment.Center,
         ToolTip = "Listen on a DPU (distributed power) channel between HOT and EOT. Listen only for now: M.R.S. has no DPU decoder yet." };
     private readonly TextBox railAutoDpuMHz = new() { Text = "452.925000", Width = 85, ToolTip = "DPU channel (MHz)" };
@@ -43,7 +44,7 @@ public partial class MainWindow
         var auto = new WrapPanel();
         auto.Children.Add(railAutoBox);
         void Label(string text) => auto.Children.Add(new TextBlock { Text = text, Foreground = Brushes.Gainsboro, VerticalAlignment = VerticalAlignment.Center, Margin = new(4, 0, 4, 0) });
-        Label("EOT minutes"); auto.Children.Add(railAutoEotMinutes); auto.Children.Add(railAutoDpu); auto.Children.Add(railAutoDpuMHz); Label("MHz for"); auto.Children.Add(railAutoDpuSeconds); Label("s");
+        Label("HOT wait s"); auto.Children.Add(railAutoHotSeconds); Label("EOT minutes"); auto.Children.Add(railAutoEotMinutes); auto.Children.Add(railAutoDpu); auto.Children.Add(railAutoDpuMHz); Label("MHz for"); auto.Children.Add(railAutoDpuSeconds); Label("s");
         railTools.Children.Add(auto);
         railAutoBox.Checked += (_, _) => StartRailAuto();
         railAutoBox.Unchecked += (_, _) => StopRailAuto("Auto tracking off.");
@@ -162,7 +163,8 @@ public partial class MainWindow
         try
         {
             if (!int.TryParse(railAutoEotMinutes.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int minutes) || minutes is < 1 or > 60) throw new IOException("EOT minutes must be 1-60.");
-            railCycle.EotMs = minutes * 60_000L; railCycle.UseDpu = railAutoDpu.IsChecked == true;
+            if (!int.TryParse(railAutoHotSeconds.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int hotWait) || hotWait is < 0 or > 10) throw new IOException("HOT wait must be 0-10 seconds.");
+            railCycle.EotMs = minutes * 60_000L; railCycle.HotDwellMs = hotWait * 1000L; railCycle.UseDpu = railAutoDpu.IsChecked == true;
             if (railCycle.UseDpu)
             {
                 if (!FrequencyDigits.TryParseMHz(railAutoDpuMHz.Text, out long dpuHz)) throw new IOException("Enter the DPU channel in MHz.");
@@ -171,9 +173,9 @@ public partial class MainWindow
             }
             if (!rfMode || receiver.IsReplay) throw new IOException("Start live SDR reception first.");
             if (!railEnabled) throw new IOException("Tick Decode HOT / EOT first.");
-            foreach (var box in new Control[] { railAutoEotMinutes, railAutoDpu, railAutoDpuMHz, railAutoDpuSeconds }) box.IsEnabled = false;
+            foreach (var box in new Control[] { railAutoEotMinutes, railAutoHotSeconds, railAutoDpu, railAutoDpuMHz, railAutoDpuSeconds }) box.IsEnabled = false;
             railAutoNote = ""; railAutoOn = true; railCycle.Start(Environment.TickCount64); RailAutoTune(RailAutoCycle.HotHz);
-            Log("Railroad auto tracking on: HOT -> " + (railCycle.UseDpu ? $"DPU {railCycle.DpuHz / 1e6:F6} ({railCycle.DpuMs / 1000} s) -> " : "") + $"EOT, back to HOT after {railCycle.EotMs / 60000} min without EOT.");
+            Log("Railroad auto tracking on: HOT -> " + (railCycle.UseDpu ? $"DPU {railCycle.DpuHz / 1e6:F6} ({railCycle.DpuMs / 1000} s) -> " : "") + $"EOT (after {railCycle.HotDwellMs / 1000} s on HOT), back to HOT after {railCycle.EotMs / 60000} min without EOT.");
         }
         catch (Exception ex) { railAutoNote = "not started: " + ex.Message; railAutoBox.IsChecked = false; }
     }
@@ -181,7 +183,7 @@ public partial class MainWindow
     private void StopRailAuto(string reason)
     {
         if (!railAutoOn && railAutoBox.IsChecked != true) return;
-        railAutoOn = false; foreach (var box in new Control[] { railAutoEotMinutes, railAutoDpu, railAutoDpuMHz, railAutoDpuSeconds }) box.IsEnabled = true;
+        railAutoOn = false; foreach (var box in new Control[] { railAutoEotMinutes, railAutoHotSeconds, railAutoDpu, railAutoDpuMHz, railAutoDpuSeconds }) box.IsEnabled = true;
         if (railAutoBox.IsChecked == true) railAutoBox.IsChecked = false;
         Log("Railroad auto tracking: " + reason);
         railAutoNote = reason;
