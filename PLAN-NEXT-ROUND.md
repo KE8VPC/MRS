@@ -469,5 +469,5 @@ Today Alerts.cs plays Windows SystemSounds, which are silent when the owner keep
 === Owner request (Dec 20, 06:59): railroad auto-tracking timing (PLANNED - next build) ===
 1. EOT -> HOT return after 5 min without EOT (was 10), as a setting (1-15 min) on the Railroad tab. Evidence (night of Dec 19-20): trains' EOT reports ran 6-12 min; 54778's last EOT 05:59, then EOT-only 54011 at 06:13 - a 5 min return would have been back on HOT by 06:04 and likely caught 54011's HOT.
 2. HOT dwell: after the first valid HOT frame stay on HOT a few seconds (setting 0-10 s, default 5) to catch repeats or a second train's HOT, then switch. Not 'wait for 3 HOT frames': history shows ~1.2 HOT frames per pass (30 frames / 25 passes; only 2 passes had 3+), so a frame count would often never switch.
-3. Mismatch note on the units table: EOT heard with no matching HOT ('EOT 54011 - no HOT heard') and HOT with no EOT reply, so a second train or a missed reply is obvious.
+3. DROPPED by owner (Dec 20, 07:02): no mismatch flag - a missing HOT or EOT is usually the receiver not listening on that channel at the time, not something about the train, so flagging it would mislead. The existing Type column (HOT / EOT / HOT+EOT) stays as the plain record.
 (Long term still: HackRF single-capture HOT+EOT so neither channel is missed.)
