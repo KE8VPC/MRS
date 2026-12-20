@@ -459,3 +459,9 @@ Today Alerts.cs plays Windows SystemSounds, which are silent when the owner keep
 - Tests: tone generation, volume scaling, Off = no audio but banner shown, settings migration.
 === 0.62.0 (Dec 19): built internal alert tones + banner, Select all, batched no-duplicate sharing; website schema 21 (unique per member and item) pushed with this release. Still planned: Sharing tab, TX, offline maps, rail location / detector audio ideas, DPU. ===
 - Owner (Dec 19, 18:58): 0.62.0 internal alert tones VERIFIED live.
+
+=== Owner request (Dec 19, 19:07): AAR railroad channel select + Tune on the Railroad tab (PLANNED - next build) ===
+- Preset bar on Railroad (same control as POCSAG / FLEX: list + Tune + Edit presets) from a new bandplans/reference/railroad/channels.csv: AAR channels 07-97 (161.565 MHz = AAR 97, 15 kHz steps down to 160.215 = AAR 07; verify each against the AAR / FCC Part 90 railroad table during the build and cite the source per row), plus the telemetry channels already used (HOT 452.9375, EOT 457.9375, DPU 452.925 / 457.925) and NFM 12.5 kHz default (railroads are narrowband).
+- Labels show 'AAR nn - 160.xxx MHz' and the role where known (road / dispatcher / yard / detector are railroad-specific: the owner tags his local road and detector channels with Edit presets; tags kept local).
+- Replaces the two fixed 'Tune HOT / Tune EOT' buttons with the list (HOT / EOT first), keeping the HOT <-> EOT auto rotation as it is.
+- Ties in with the defect-detector idea: the detector channel picked here becomes the channel for detector recording.
