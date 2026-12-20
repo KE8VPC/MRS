@@ -460,14 +460,15 @@ Today Alerts.cs plays Windows SystemSounds, which are silent when the owner keep
 === 0.62.0 (Dec 19): built internal alert tones + banner, Select all, batched no-duplicate sharing; website schema 21 (unique per member and item) pushed with this release. Still planned: Sharing tab, TX, offline maps, rail location / detector audio ideas, DPU. ===
 - Owner (Dec 19, 18:58): 0.62.0 internal alert tones VERIFIED live.
 
-=== Owner request (Dec 19, 19:07): AAR railroad channel select + Tune on the Railroad tab (PLANNED - next build) ===
+=== Owner request (Dec 19, 19:07): AAR railroad channel select + Tune on the Railroad tab - BUILT in 0.63.0 (generated list in RailChannels.cs, not a CSV) ===
 - Preset bar on Railroad (same control as POCSAG / FLEX: list + Tune + Edit presets) from a new bandplans/reference/railroad/channels.csv: AAR channels 07-97 (161.565 MHz = AAR 97, 15 kHz steps down to 160.215 = AAR 07; verify each against the AAR / FCC Part 90 railroad table during the build and cite the source per row), plus the telemetry channels already used (HOT 452.9375, EOT 457.9375, DPU 452.925 / 457.925) and NFM 12.5 kHz default (railroads are narrowband).
 - Labels show 'AAR nn - 160.xxx MHz' and the role where known (road / dispatcher / yard / detector are railroad-specific: the owner tags his local road and detector channels with Edit presets; tags kept local).
 - Owner layout (Dec 19, 19:10): KEEP the 'Tune HOT' / 'Tune EOT' buttons, made smaller by dropping the frequency from the text (frequency moves to the tooltip); the AAR channel drop-down + Tune sits to the right of them on the same row. HOT <-> EOT auto rotation unchanged. The list then holds AAR 07-97 and DPU (HOT / EOT stay on their buttons).
 - Ties in with the defect-detector idea: the detector channel picked here becomes the channel for detector recording.
 
-=== Owner request (Dec 20, 06:59): railroad auto-tracking timing (PLANNED - next build) ===
+=== Owner request (Dec 20, 06:59): railroad auto-tracking timing - items 1-2 BUILT in 0.63.0 (item 3 dropped) ===
 1. EOT -> HOT return after 5 min without EOT (was 10), as a setting (1-15 min) on the Railroad tab. Evidence (night of Dec 19-20): trains' EOT reports ran 6-12 min; 54778's last EOT 05:59, then EOT-only 54011 at 06:13 - a 5 min return would have been back on HOT by 06:04 and likely caught 54011's HOT.
 2. HOT dwell: after the first valid HOT frame stay on HOT a few seconds (setting 0-10 s, default 5) to catch repeats or a second train's HOT, then switch. Not 'wait for 3 HOT frames': history shows ~1.2 HOT frames per pass (30 frames / 25 passes; only 2 passes had 3+), so a frame count would often never switch.
 3. DROPPED by owner (Dec 20, 07:02): no mismatch flag - a missing HOT or EOT is usually the receiver not listening on that channel at the time, not something about the train, so flagging it would mislead. The existing Type column (HOT / EOT / HOT+EOT) stays as the plain record.
 (Long term still: HackRF single-capture HOT+EOT so neither channel is missed.)
+=== 0.63.0 (Dec 20): built rail HOT wait 5 s / EOT return 5 min and the AAR channel list. Still planned: Sharing tab, TX, offline maps, rail location + detector audio ideas, DPU. ===
